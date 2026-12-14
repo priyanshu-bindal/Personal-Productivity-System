@@ -251,3 +251,53 @@
     opacity: 1 !important;
   }
 }
+@keyframes expense-confirm-enter {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes expense-insight-shimmer {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+
+@keyframes expense-thinking {
+  0%, 80%, 100% { opacity: 0.45; transform: translateY(0); }
+  40% { opacity: 1; transform: translateY(-2px); }
+}
+
+@keyframes expense-repeat-fill {
+  0% { transform: scaleX(0); }
+  70% { transform: scaleX(var(--expense-dot-peak, 1)); }
+  100% { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-confirm-stage] { animation: expense-confirm-enter 200ms ease-out both; }
+  [data-confirm-stage="hero"] { animation-delay: 60ms; }
+  [data-confirm-stage="control"] { animation-delay: 120ms; }
+  [data-confirm-stage="insight"] { animation-delay: 180ms; }
+  [data-confirm-stage="actions"] { animation-delay: 240ms; }
+
+  .expense-insight-shimmer {
+    background: linear-gradient(90deg, transparent, color-mix(in oklab, var(--foreground) 50%, transparent), transparent);
+    animation: expense-insight-shimmer 1.3s linear infinite;
+  }
+
+  .expense-thinking-dot {
+    animation: expense-thinking 900ms ease-in-out infinite;
+  }
+  .expense-thinking-dot:nth-child(2) { animation-delay: 120ms; }
+  .expense-thinking-dot:nth-child(3) { animation-delay: 240ms; }
+
+  .expense-repeat-dot {
+    transform-origin: left;
+    animation: expense-repeat-fill 260ms ease-out both;
+  }
+  .expense-repeat-current { --expense-dot-peak: 1.24; }
+}
+
+.expense-confirm-panel {
+  background: linear-gradient(var(--popover), var(--popover)) padding-box,
+    linear-gradient(145deg, color-mix(in oklab, var(--foreground) 12%, transparent), transparent 72%) border-box;
+}

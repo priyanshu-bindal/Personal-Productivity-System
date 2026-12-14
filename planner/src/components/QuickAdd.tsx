@@ -29,7 +29,7 @@ export function QuickAdd() {
     }
   }, [activeModal])
 
-  if (pathname?.startsWith('/messages')) {
+  if (pathname?.startsWith('/messages') || pathname?.startsWith('/money')) {
     return null
   }
 

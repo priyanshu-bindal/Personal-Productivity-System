@@ -1,48 +1,48 @@
-import { getExpenses } from '@/lib/money-actions'
-import { MoneyNav } from '@/components/money/MoneyNav'
-import { ExpenseList } from '@/components/money/ExpenseList'
-import { DashboardActionButtons } from '@/components/money/DashboardActionButtons'
-import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
+import { getCurrentUser } from '@/lib/auth'
+import { getExpenses } from '@/lib/money-actions'
+import { getQuickAddContext } from '@/lib/money-goals-actions'
+import { DashboardActionButtons } from '@/components/money/DashboardActionButtons'
+import { ExpensesClient } from '@/components/money/ExpensesClient'
+import { StaggerReveal } from '@/components/money/MoneyMotion'
+import { MoneyNav } from '@/components/money/MoneyNav'
+import { QuickAddExpense } from '@/components/money/QuickAddExpense'
 
 export const metadata = {
   title: 'All Expenses | Money | FocusFlow',
 }
 
-import { getCurrentUser } from '@/lib/auth'
-
 export default async function ExpensesPage() {
   const user = await getCurrentUser()
   if (!user) redirect('/auth/signin')
 
-  // We are fetching all expenses. In a real app we would paginate this.
-  const expenses = await getExpenses()
+  const [expenses, quickAdd] = await Promise.all([getExpenses(), getQuickAddContext()])
 
   return (
-    <div className="p-4 md:p-10 max-w-6xl mx-auto space-y-6 pb-24 md:pb-10 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <header className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-3xl md:text-4xl font-bold tracking-tight">Money</h1>
-          <p className="text-muted-foreground text-sm md:text-lg mt-1">
-            History of all your expenses.
+    <div className="p-4 sm:p-6 md:p-8 lg:p-10 max-w-6xl mx-auto space-y-5 pb-24 md:pb-10 min-w-0 w-full">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <StaggerReveal>
+          <div className="flex items-center gap-2.5">
+            <h1 className="font-money-display text-2xl sm:text-3xl font-semibold tracking-tight text-white">
+              Money
+            </h1>
+            <span className="inline-flex items-center rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 font-money-mono text-[10px] uppercase tracking-wider text-zinc-400">
+              Transactions
+            </span>
+          </div>
+          <p className="text-xs sm:text-sm text-zinc-400 mt-1">
+            Complete history, search, and quick natural-language entry.
           </p>
-        </div>
-        <div className="w-full md:w-auto">
+        </StaggerReveal>
+
+        <StaggerReveal delay={0.05}>
           <DashboardActionButtons />
-        </div>
+        </StaggerReveal>
       </header>
 
       <MoneyNav />
-
-      <div className="space-y-4">
-        {/* We can add a simple filter bar here later. For now, display all expenses. */}
-        <div className="flex justify-between items-center">
-          <h2 className="text-xl font-semibold tracking-tight">All Expenses</h2>
-          <div className="text-sm text-muted-foreground">{expenses.length} records</div>
-        </div>
-
-        <ExpenseList expenses={expenses} showDate={true} />
-      </div>
+      <QuickAddExpense {...quickAdd} />
+      <ExpensesClient expenses={expenses} />
     </div>
   )
 }

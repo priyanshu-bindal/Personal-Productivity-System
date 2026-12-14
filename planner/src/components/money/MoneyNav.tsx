@@ -4,7 +4,8 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { LayoutGrid, Receipt, PieChart, Wallet } from 'lucide-react'
-import { motion } from 'framer-motion'
+import { motion, useReducedMotion } from 'framer-motion'
+import { ExpenseChat } from './ExpenseChat'
 
 const tabs = [
   { name: 'Overview', href: '/money', icon: LayoutGrid },
@@ -15,10 +16,14 @@ const tabs = [
 
 export function MoneyNav() {
   const pathname = usePathname()
+  const reduceMotion = useReducedMotion()
 
   return (
-    <div className="border-b mb-6 min-w-0 w-full">
-      <nav className="flex gap-1 overflow-x-auto scrollbar-none -mb-px relative min-w-0 w-full py-0.5">
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-2.5">
+      <nav
+        aria-label="Money sections"
+        className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-full border border-white/10 bg-zinc-950/90 p-1 scrollbar-none"
+      >
         {tabs.map((tab) => {
           const Icon = tab.icon
           const isActive = pathname === tab.href
@@ -28,30 +33,29 @@ export function MoneyNav() {
               key={tab.name}
               href={tab.href}
               className={cn(
-                "relative flex items-center gap-1.5 px-3 py-2 sm:px-4 sm:py-3 text-xs sm:text-sm font-medium whitespace-nowrap transition-colors rounded-t-md shrink-0",
-                isActive
-                  ? "text-primary font-semibold"
-                  : "text-muted-foreground hover:text-foreground"
+                'relative flex items-center gap-1.5 rounded-full px-3 py-1.5 sm:px-3.5 text-xs font-medium whitespace-nowrap transition-colors duration-150 shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40',
+                isActive ? 'text-zinc-950' : 'text-zinc-400 hover:text-zinc-100'
               )}
             >
-              <Icon className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-              <span>{tab.name}</span>
-
               {isActive && (
-                <motion.div
+                <motion.span
                   layoutId="money-tab-active-indicator"
-                  className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary rounded-full"
-                  transition={{
-                    type: "spring",
-                    stiffness: 400,
-                    damping: 30,
-                  }}
+                  className="absolute inset-0 rounded-full bg-white shadow-sm"
+                  transition={
+                    reduceMotion
+                      ? { duration: 0 }
+                      : { type: 'spring', stiffness: 420, damping: 34 }
+                  }
+                  aria-hidden
                 />
               )}
+              <Icon className="relative z-10 h-3.5 w-3.5" aria-hidden />
+              <span className="relative z-10">{tab.name}</span>
             </Link>
           )
         })}
       </nav>
+      <ExpenseChat />
     </div>
   )
 }

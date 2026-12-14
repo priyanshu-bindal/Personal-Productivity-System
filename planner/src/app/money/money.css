@@ -1,0 +1,104 @@
+.money-shell {
+  font-family: var(--font-money-sans), system-ui, -apple-system, sans-serif;
+  --money-surface: #0c0c0e;
+  --money-surface-elevated: #121215;
+  --money-surface-subtle: #18181b;
+  --money-border: rgba(255, 255, 255, 0.08);
+  --money-border-hover: rgba(255, 255, 255, 0.16);
+}
+
+.font-money-sans {
+  font-family: var(--font-money-sans), system-ui, sans-serif;
+}
+
+.font-money-display {
+  font-family: var(--font-money-display), var(--font-money-sans), system-ui, sans-serif;
+}
+
+.font-money-mono {
+  font-family: var(--font-money-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+.money-card {
+  background-color: var(--money-surface);
+  border: 1px solid var(--money-border);
+  transition: border-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.money-card:hover {
+  border-color: var(--money-border-hover);
+}
+
+.money-card-subtle {
+  background-color: var(--money-surface-elevated);
+  border: 1px solid var(--money-border);
+}
+
+@keyframes money-skeleton-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.money-skeleton-bar {
+  position: relative;
+  overflow: hidden;
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.money-dark-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+}
+
+.money-dark-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.money-dark-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.money-dark-scrollbar::-webkit-scrollbar-thumb {
+  background-color: rgba(255, 255, 255, 0.14);
+  border-radius: 9999px;
+}
+
+.money-dark-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(255, 255, 255, 0.24);
+}
+
+.money-shell input[type="number"],
+.money-no-spinner {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.money-shell input[type="number"]::-webkit-inner-spin-button,
+.money-shell input[type="number"]::-webkit-outer-spin-button,
+.money-no-spinner::-webkit-inner-spin-button,
+.money-no-spinner::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  display: none;
+  margin: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .money-skeleton-bar::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      90deg,
+      transparent,
+      rgba(255, 255, 255, 0.06),
+      transparent
+    );
+    animation: money-skeleton-shimmer 1.5s ease-in-out infinite;
+  }
+}

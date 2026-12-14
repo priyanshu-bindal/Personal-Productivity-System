@@ -1,24 +1,31 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { Card, CardContent } from '@/components/ui/card'
+import { useRouter } from 'next/navigation'
+import { motion, useReducedMotion } from 'framer-motion'
+import { AlertTriangle, Check, Edit2, HelpCircle, Plus, Trash2, X } from 'lucide-react'
 import { Input } from '@/components/ui/input'
-import { Button } from '@/components/ui/button'
-import { setBudget, deleteBudget } from '@/lib/money-actions'
-import { Edit2, Check, X, AlertTriangle } from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { deleteBudget, setBudget } from '@/lib/money-actions'
+import { AnimatedAmount } from './AnimatedAmount'
+import { CategoryIcons } from './category-icons'
+import { BentoCard } from './MoneyMotion'
+import { cn } from '@/lib/utils'
 
 const CATEGORIES = [
-  'Food', 'Transport', 'Shopping', 'Education', 'Entertainment', 
-  'Bills', 'Health', 'Travel', 'Personal', 'Subscriptions', 'Family', 'Other'
+  'Food', 'Transport', 'Shopping', 'Education', 'Entertainment',
+  'Bills', 'Health', 'Travel', 'Personal', 'Subscriptions', 'Family', 'Other',
 ]
 
-export function BudgetClient({ 
-  budgets, 
-  categoryBreakdown 
-}: { 
-  budgets: any[], 
-  categoryBreakdown: { category: string, amount: number }[] 
+export function BudgetClient({
+  budgets,
+  categoryBreakdown,
+}: {
+  budgets: { id: string; category: string; monthlyLimit: number }[]
+  categoryBreakdown: { category: string; amount: number }[]
 }) {
+  const router = useRouter()
+  const reduceMotion = useReducedMotion()
   const [isPending, startTransition] = useTransition()
   const [editingCategory, setEditingCategory] = useState<string | null>(null)
   const [editValue, setEditValue] = useState('')
@@ -33,133 +40,221 @@ export function BudgetClient({
     startTransition(async () => {
       await setBudget(category, limit)
       setEditingCategory(null)
+      router.refresh()
     })
   }
 
   const handleDelete = (id: string) => {
     startTransition(async () => {
       await deleteBudget(id)
+      router.refresh()
     })
   }
 
   const getBudgetData = (category: string) => {
-    const budget = budgets.find(b => b.category === category)
-    const spent = categoryBreakdown.find(c => c.category === category)?.amount || 0
+    const budget = budgets.find(
+      (b) => b.category?.toLowerCase() === category.toLowerCase()
+    )
+    const spent =
+      categoryBreakdown.find(
+        (c) => c.category?.toLowerCase() === category.toLowerCase()
+      )?.amount || 0
     return { budget, spent }
   }
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-      {CATEGORIES.map(category => {
+      {CATEGORIES.map((category, idx) => {
         const { budget, spent } = getBudgetData(category)
         const isEditing = editingCategory === category
-        
-        // If no budget is set, and we are not editing, just show a prompt to set it
+        const Icon = CategoryIcons[category] || HelpCircle
+
         if (!budget && !isEditing) {
           return (
-            <Card key={category} className="bg-muted/30 border-dashed hover:bg-muted/50 transition-colors">
-              <CardContent className="p-6 flex flex-col items-center justify-center text-center space-y-3 h-full min-h-[160px]">
-                <div className="font-medium">{category}</div>
-                <div className="text-sm text-muted-foreground">No budget set</div>
-                <Button 
-                  variant="outline" 
-                  size="sm" 
-                  onClick={() => {
-                    setEditingCategory(category)
-                    setEditValue('')
-                  }}
-                >
-                  Set Budget
-                </Button>
-              </CardContent>
-            </Card>
+            <BentoCard
+              key={category}
+              index={idx}
+              className="border-dashed border-white/10 bg-white/[0.015] p-5 flex flex-col items-center justify-center text-center space-y-3 min-h-[164px]"
+            >
+              <div className="inline-flex size-9 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-zinc-300">
+                <Icon className="size-4" aria-hidden />
+              </div>
+              <div>
+                <div className="text-sm font-medium text-zinc-200">{category}</div>
+                <div className="font-money-mono text-[11px] text-zinc-500 mt-0.5">
+                  No monthly cap
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingCategory(category)
+                  setEditValue('')
+                }}
+                className="inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/[0.04] px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-white hover:text-zinc-950 transition-colors cursor-pointer"
+              >
+                <Plus className="size-3" aria-hidden />
+                Set Budget
+              </button>
+            </BentoCard>
           )
         }
 
         const limit = budget ? budget.monthlyLimit : 0
         const percentage = limit > 0 ? Math.round((spent / limit) * 100) : 0
         const isExceeded = percentage > 100
+        const isNear = percentage >= 80 && !isExceeded
 
         return (
-          <Card key={category} className={isExceeded ? "border-destructive/50 shadow-sm" : "shadow-sm"}>
-            <CardContent className="p-6 space-y-4">
-              <div className="flex items-center justify-between">
-                <div className="font-medium text-lg">{category}</div>
-                {!isEditing && budget && (
-                  <Button 
-                    variant="ghost" 
-                    size="sm" 
-                    className="h-8 w-8 p-0 text-muted-foreground"
-                    onClick={() => {
-                      setEditingCategory(category)
-                      setEditValue(budget.monthlyLimit.toString())
-                    }}
-                  >
-                    <Edit2 className="h-4 w-4" />
-                  </Button>
-                )}
+          <BentoCard
+            key={category}
+            index={idx}
+            className={cn(
+              'p-5 space-y-4',
+              isExceeded && 'border-red-400/30'
+            )}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="inline-flex size-8 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-zinc-200 shrink-0">
+                  <Icon className="size-4" aria-hidden />
+                </span>
+                <span className="font-medium text-base text-white truncate">{category}</span>
               </div>
 
-              {isEditing ? (
-                <div className="flex items-center gap-2">
-                  <div className="relative flex-1">
-                    <span className="absolute left-3 top-2.5 text-muted-foreground">₹</span>
-                    <Input 
-                      type="number"
-                      value={editValue}
-                      onChange={e => setEditValue(e.target.value)}
-                      className="pl-8"
-                      placeholder="0.00"
-                      autoFocus
-                    />
-                  </div>
-                  <Button size="icon" onClick={() => handleSave(category)} disabled={isPending}>
-                    <Check className="h-4 w-4" />
-                  </Button>
-                  <Button size="icon" variant="outline" onClick={() => setEditingCategory(null)} disabled={isPending}>
-                    <X className="h-4 w-4" />
-                  </Button>
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  <div className="flex justify-between items-end">
-                    <div className="text-2xl font-bold tracking-tight">₹{spent.toLocaleString('en-IN')}</div>
-                    <div className="text-sm text-muted-foreground mb-1">
-                      / ₹{limit.toLocaleString('en-IN')}
-                    </div>
-                  </div>
-
-                  <div className="space-y-1">
-                    <div className="h-2 w-full bg-muted rounded-full overflow-hidden">
-                      <div 
-                        className={`h-full rounded-full transition-all ${
-                          isExceeded ? 'bg-destructive' : percentage > 80 ? 'bg-amber-500' : 'bg-primary'
-                        }`}
-                        style={{ width: `${Math.min(percentage, 100)}%` }}
-                      />
-                    </div>
-                    <div className="flex justify-between items-center text-xs">
-                      <span className="font-medium">{percentage}%</span>
-                      {isExceeded && (
-                        <span className="flex items-center gap-1 text-destructive font-medium">
-                          <AlertTriangle className="h-3 w-3" /> Budget exceeded
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                  
-                  <div className="pt-2 flex justify-end">
-                    <button 
-                      onClick={() => handleDelete(budget.id)}
-                      className="text-xs text-muted-foreground hover:text-destructive hover:underline"
+              {!isEditing && budget && (
+                <div className="flex items-center gap-0.5 shrink-0">
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <button
+                          type="button"
+                          aria-label={`Edit ${category} budget`}
+                          onClick={() => {
+                            setEditingCategory(category)
+                            setEditValue(budget.monthlyLimit.toString())
+                          }}
+                          className="inline-flex size-7 items-center justify-center rounded-full text-zinc-500 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+                        />
+                      }
                     >
-                      Remove budget
-                    </button>
-                  </div>
+                      <Edit2 className="size-3.5" aria-hidden />
+                    </TooltipTrigger>
+                    <TooltipContent>Edit budget</TooltipContent>
+                  </Tooltip>
+
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <button
+                          type="button"
+                          aria-label={`Remove ${category} budget`}
+                          disabled={isPending}
+                          onClick={() => handleDelete(budget.id)}
+                          className="inline-flex size-7 items-center justify-center rounded-full text-zinc-500 hover:bg-red-500/15 hover:text-red-300 transition-colors cursor-pointer"
+                        />
+                      }
+                    >
+                      <Trash2 className="size-3.5" aria-hidden />
+                    </TooltipTrigger>
+                    <TooltipContent>Remove budget</TooltipContent>
+                  </Tooltip>
                 </div>
               )}
-            </CardContent>
-          </Card>
+            </div>
+
+            {isEditing ? (
+              <div className="flex items-center gap-2 pt-2">
+                <div className="relative flex-1">
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 font-money-display text-zinc-400 text-sm">
+                    ₹
+                  </span>
+                  <Input
+                    type="number"
+                    value={editValue}
+                    onChange={(e) => setEditValue(e.target.value)}
+                    className="h-9 rounded-xl border-white/12 bg-white/[0.03] pl-7 font-money-display text-sm text-white"
+                    placeholder="0.00"
+                    autoFocus
+                  />
+                </div>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <button
+                        type="button"
+                        aria-label="Save budget"
+                        onClick={() => handleSave(category)}
+                        disabled={isPending}
+                        className="inline-flex size-9 items-center justify-center rounded-full bg-white text-zinc-950 hover:bg-zinc-200 transition-colors cursor-pointer disabled:opacity-50"
+                      />
+                    }
+                  >
+                    <Check className="size-4" aria-hidden />
+                  </TooltipTrigger>
+                  <TooltipContent>Save limit</TooltipContent>
+                </Tooltip>
+                <Tooltip>
+                  <TooltipTrigger
+                    render={
+                      <button
+                        type="button"
+                        aria-label="Cancel editing"
+                        onClick={() => setEditingCategory(null)}
+                        disabled={isPending}
+                        className="inline-flex size-9 items-center justify-center rounded-full border border-white/12 bg-white/[0.04] text-zinc-300 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+                      />
+                    }
+                  >
+                    <X className="size-4" aria-hidden />
+                  </TooltipTrigger>
+                  <TooltipContent>Cancel</TooltipContent>
+                </Tooltip>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-baseline justify-between gap-2">
+                  <div className="font-money-display text-2xl font-semibold tracking-tight text-white">
+                    <AnimatedAmount amount={spent} maximumFractionDigits={0} />
+                  </div>
+                  <div className="font-money-mono text-xs text-zinc-500">
+                    / ₹{limit.toLocaleString('en-IN')}
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.07]">
+                    <motion.div
+                      className={cn(
+                        'h-full rounded-full',
+                        isExceeded
+                          ? 'bg-red-400'
+                          : isNear
+                            ? 'bg-amber-400'
+                            : 'bg-white'
+                      )}
+                      initial={reduceMotion ? false : { width: 0 }}
+                      animate={{ width: `${Math.min(percentage, 100)}%` }}
+                      transition={{ duration: reduceMotion ? 0 : 0.35, ease: [0.22, 1, 0.36, 1] }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between font-money-mono text-[11px]">
+                    <span className="text-zinc-400 tabular-nums">{percentage}% used</span>
+                    {isExceeded ? (
+                      <span className="inline-flex items-center gap-1 text-red-300">
+                        <AlertTriangle className="size-3" aria-hidden />
+                        Over budget
+                      </span>
+                    ) : (
+                      <span className="text-zinc-500 tabular-nums">
+                        ₹{Math.max(0, limit - spent).toLocaleString('en-IN')} left
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </BentoCard>
         )
       })}
     </div>

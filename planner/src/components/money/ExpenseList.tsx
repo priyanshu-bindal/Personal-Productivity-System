@@ -1,39 +1,61 @@
 'use client'
 
 import { useState, useTransition } from 'react'
-import { Card, CardContent } from '@/components/ui/card'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
-import { Button } from '@/components/ui/button'
-import { MoreVertical, Edit, Trash2, Coffee, Bus, ShoppingBag, GraduationCap, Gamepad2, Receipt, HeartPulse, Plane, User, Repeat, Users, HelpCircle } from 'lucide-react'
+import { useRouter } from 'next/navigation'
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import { format } from 'date-fns'
+import { HelpCircle, MoreVertical, Pencil, Trash2 } from 'lucide-react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { deleteExpense } from '@/lib/money-actions'
+import type { Insight } from '@/lib/expense-insights/engine'
+import { CategoryIcons } from './category-icons'
+import { ExpenseRowCompanion } from './ExpenseCompanion'
+import { MoneyEmptyState } from './MoneyEmptyState'
+import { AddExpenseModal, type EditableExpense } from './AddExpenseModal'
+import { cn } from '@/lib/utils'
 
-const CategoryIcons: Record<string, any> = {
-  'Food': Coffee,
-  'Transport': Bus,
-  'Shopping': ShoppingBag,
-  'Education': GraduationCap,
-  'Entertainment': Gamepad2,
-  'Bills': Receipt,
-  'Health': HeartPulse,
-  'Travel': Plane,
-  'Personal': User,
-  'Subscriptions': Repeat,
-  'Family': Users,
-  'Other': HelpCircle
+export type ListExpense = {
+  id: string
+  description: string
+  amount: number
+  category: string
+  date: Date
+  expense_date?: string
+  paymentMethod: string | null
+  note?: string | null
+  companion: Insight
 }
 
-import { MoneyEmptyState } from './MoneyEmptyState'
-
-export function ExpenseList({ expenses, showDate = false }: { expenses: any[], showDate?: boolean }) {
-  const [isPending, startTransition] = useTransition()
+export function ExpenseList({
+  expenses,
+  showDate = false,
+  compact = false,
+  onMutated,
+}: {
+  expenses: ListExpense[]
+  showDate?: boolean
+  compact?: boolean
+  onMutated?: () => void
+}) {
+  const router = useRouter()
+  const reduceMotion = useReducedMotion()
+  const [, startTransition] = useTransition()
+  const [editing, setEditing] = useState<EditableExpense | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
 
   const handleDelete = (id: string) => {
-    if (confirm("Are you sure you want to delete this expense?")) {
-      startTransition(async () => {
+    if (!confirm('Are you sure you want to delete this expense?')) return
+    setDeletingId(id)
+    startTransition(async () => {
+      try {
         await deleteExpense(id)
-      })
-    }
+        router.refresh()
+        onMutated?.()
+      } finally {
+        setDeletingId(null)
+      }
+    })
   }
 
   if (expenses.length === 0) {
@@ -42,110 +64,216 @@ export function ExpenseList({ expenses, showDate = false }: { expenses: any[], s
         iconName="Receipt"
         title="No expenses logged yet"
         description="Log your spending to keep track of your personal budget."
-        accentColor="green"
-        minHeight="h-[200px]"
+        minHeight="min-h-[190px]"
         showGrid={false}
       />
     )
   }
 
   return (
-    <div>
-      {/* Mobile view: Card list */}
-      <div className="md:hidden space-y-3">
-        {expenses.map((expense) => {
-          const Icon = CategoryIcons[expense.category] || HelpCircle
-          return (
-            <Card key={expense.id} className="shadow-sm">
-              <CardContent className="p-3.5 sm:p-4 flex items-center gap-3">
-                <div className="h-10 w-10 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                  <Icon className="h-5 w-5" />
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="font-medium text-sm sm:text-base truncate">{expense.description}</p>
-                  <div className="flex flex-wrap items-center text-xs text-muted-foreground gap-x-1.5 gap-y-0.5 mt-0.5">
-                    <span>{expense.category}</span>
-                    <span>•</span>
-                    <span>{expense.paymentMethod}</span>
-                    {showDate && (
-                      <>
-                        <span>•</span>
-                        <span>{format(new Date(expense.date), 'MMM d')}</span>
-                      </>
-                    )}
-                  </div>
-                </div>
-                <div className="text-right shrink-0 flex items-center gap-1.5">
-                  <span className="font-semibold text-base sm:text-lg tracking-tight">₹{expense.amount.toLocaleString('en-IN')}</span>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-full h-8 w-8 inline-flex items-center justify-center text-muted-foreground hover:bg-accent">
-                      <MoreVertical className="h-4 w-4" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem className="text-destructive focus:text-destructive focus:bg-destructive/10" onClick={() => handleDelete(expense.id)}>
-                        <Trash2 className="mr-2 h-4 w-4" /> Delete
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
-              </CardContent>
-            </Card>
-          )
-        })}
-      </div>
-
-      {/* Desktop view: Table */}
-      <div className="hidden md:block rounded-xl border bg-card overflow-hidden">
-        <table className="w-full text-sm text-left">
-          <thead className="bg-muted/50 text-muted-foreground font-medium border-b">
-            <tr>
-              {showDate && <th className="px-4 py-3 font-medium">Date</th>}
-              <th className="px-4 py-3 font-medium">Description</th>
-              <th className="px-4 py-3 font-medium">Category</th>
-              <th className="px-4 py-3 font-medium">Payment</th>
-              <th className="px-4 py-3 font-medium text-right">Amount</th>
-              <th className="px-4 py-3 font-medium w-[50px]"></th>
-            </tr>
-          </thead>
-          <tbody className="divide-y">
+    <>
+      <div>
+        {/* Mobile & Compact Card List */}
+        <div className={cn('space-y-2', showDate ? 'lg:hidden' : '')}>
+          <AnimatePresence initial={false}>
             {expenses.map((expense) => {
               const Icon = CategoryIcons[expense.category] || HelpCircle
+              const isDeleting = deletingId === expense.id
               return (
-                <tr key={expense.id} className="hover:bg-muted/30 transition-colors">
-                  {showDate && (
-                    <td className="px-4 py-3 whitespace-nowrap text-muted-foreground">
-                      {format(new Date(expense.date), 'MMM d, yyyy')}
-                    </td>
-                  )}
-                  <td className="px-4 py-3 font-medium">{expense.description}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <Icon className="h-4 w-4 text-muted-foreground" />
-                      {expense.category}
+                <motion.div
+                  key={expense.id}
+                  layout={reduceMotion ? false : 'position'}
+                  initial={reduceMotion ? false : { opacity: 0, y: 6 }}
+                  animate={{ opacity: isDeleting ? 0.45 : 1, y: 0 }}
+                  exit={reduceMotion ? undefined : { opacity: 0, scale: 0.98 }}
+                  transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                  className="rounded-xl border border-white/[0.07] bg-white/[0.02] hover:border-white/15 transition-colors"
+                >
+                  <div className="p-3 sm:p-3.5 flex items-start gap-3">
+                    <div className="size-9 rounded-full border border-white/10 bg-white/[0.04] text-zinc-200 flex items-center justify-center shrink-0 mt-0.5">
+                      <Icon className="size-4" aria-hidden />
                     </div>
-                  </td>
-                  <td className="px-4 py-3 text-muted-foreground">{expense.paymentMethod}</td>
-                  <td className="px-4 py-3 font-semibold text-right tabular-nums">
-                    ₹{expense.amount.toLocaleString('en-IN')}
-                  </td>
-                  <td className="px-4 py-3 text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md h-8 w-8 inline-flex items-center justify-center text-muted-foreground hover:bg-accent hover:text-accent-foreground">
-                        <MoreVertical className="h-4 w-4" />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem className="text-destructive focus:text-destructive focus:bg-destructive/10" onClick={() => handleDelete(expense.id)}>
-                          <Trash2 className="mr-2 h-4 w-4" /> Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </td>
-                </tr>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-sm text-zinc-100 truncate">
+                        {expense.description}
+                      </p>
+                      <div className="flex flex-wrap items-center font-money-mono text-[11px] text-zinc-500 gap-x-1.5 gap-y-0.5 mt-0.5">
+                        <span className="text-zinc-400">{expense.category}</span>
+                        <span>·</span>
+                        <span>{expense.paymentMethod || 'Other'}</span>
+                        {showDate && (
+                          <>
+                            <span>·</span>
+                            <span>
+                              {format(
+                                new Date(expense.expense_date ? `${expense.expense_date}T12:00:00` : expense.date),
+                                'MMM d'
+                              )}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                      {!compact && (
+                        <ExpenseRowCompanion
+                          id={expense.id}
+                          description={expense.description}
+                          insight={expense.companion}
+                        />
+                      )}
+                    </div>
+                    <div className="text-right shrink-0 flex items-center gap-1">
+                      <span className="font-money-display font-semibold text-sm sm:text-base text-white tabular-nums">
+                        ₹{Number(expense.amount).toLocaleString('en-IN')}
+                      </span>
+                      <DropdownMenu>
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <DropdownMenuTrigger
+                                aria-label={`Actions for ${expense.description}`}
+                                className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded-full size-7 inline-flex items-center justify-center text-zinc-500 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+                              />
+                            }
+                          >
+                            <MoreVertical className="size-3.5" aria-hidden />
+                          </TooltipTrigger>
+                          <TooltipContent>Transaction actions</TooltipContent>
+                        </Tooltip>
+                        <DropdownMenuContent align="end" className="border-white/12 bg-[#121216] text-zinc-100">
+                          <DropdownMenuItem
+                            onClick={() => setEditing(expense)}
+                            className="cursor-pointer"
+                          >
+                            <Pencil className="mr-2 size-3.5" /> Edit
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            className="text-red-400 focus:text-red-300 focus:bg-red-500/10 cursor-pointer"
+                            onClick={() => handleDelete(expense.id)}
+                          >
+                            <Trash2 className="mr-2 size-3.5" /> Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+                  </div>
+                </motion.div>
               )
             })}
-          </tbody>
-        </table>
+          </AnimatePresence>
+        </div>
+
+        {/* Desktop View: Clean Monochrome Table */}
+        <div
+          className={cn(
+            'overflow-x-auto rounded-xl border border-white/[0.08] bg-white/[0.015]',
+            showDate ? 'hidden lg:block' : 'hidden'
+          )}
+        >
+          <table className="w-full text-sm text-left">
+            <thead className="border-b border-white/[0.08] bg-white/[0.02] font-money-mono text-[10px] uppercase tracking-wider text-zinc-500">
+              <tr>
+                <th className="px-4 py-2.5 font-medium">Description</th>
+                <th className="px-3 py-2.5 font-medium">Category</th>
+                <th className="px-3 py-2.5 font-medium">Payment</th>
+                <th className="px-3 py-2.5 font-medium">Date</th>
+                <th className="px-4 py-2.5 font-medium text-right">Amount</th>
+                <th className="px-2 py-2.5 font-medium w-[44px]" />
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/[0.06]">
+              <AnimatePresence initial={false}>
+                {expenses.map((expense) => {
+                  const Icon = CategoryIcons[expense.category] || HelpCircle
+                  const isDeleting = deletingId === expense.id
+                  const displayDate = format(
+                    new Date(expense.expense_date ? `${expense.expense_date}T12:00:00` : expense.date),
+                    'MMM d, yyyy'
+                  )
+                  return (
+                    <motion.tr
+                      key={expense.id}
+                      layout={reduceMotion ? false : 'position'}
+                      initial={reduceMotion ? false : { opacity: 0 }}
+                      animate={{ opacity: isDeleting ? 0.45 : 1 }}
+                      exit={reduceMotion ? undefined : { opacity: 0 }}
+                      transition={{ duration: 0.18 }}
+                      className="hover:bg-white/[0.03] transition-colors group"
+                    >
+                      <td className="px-4 py-3 font-medium text-zinc-100">
+                        <p className="break-words leading-snug">{expense.description}</p>
+                        {!compact && (
+                          <ExpenseRowCompanion
+                            id={expense.id}
+                            description={expense.description}
+                            insight={expense.companion}
+                          />
+                        )}
+                      </td>
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-2 text-xs text-zinc-300">
+                          <span className="inline-flex size-6 items-center justify-center rounded-full border border-white/10 bg-white/[0.04] text-zinc-300">
+                            <Icon className="size-3" aria-hidden />
+                          </span>
+                          <span>{expense.category}</span>
+                        </div>
+                      </td>
+                      <td className="px-3 py-3 whitespace-nowrap">
+                        <span className="inline-flex rounded-full border border-white/10 bg-white/[0.03] px-2.5 py-0.5 font-money-mono text-[11px] text-zinc-400">
+                          {expense.paymentMethod || 'Other'}
+                        </span>
+                      </td>
+                      <td className="px-3 py-3 whitespace-nowrap font-money-mono text-xs text-zinc-500">
+                        {displayDate}
+                      </td>
+                      <td className="px-4 py-3 font-money-display font-semibold text-right text-white tabular-nums whitespace-nowrap">
+                        ₹{Number(expense.amount).toLocaleString('en-IN')}
+                      </td>
+                      <td className="px-2 py-3 text-right">
+                        <DropdownMenu>
+                          <Tooltip>
+                            <TooltipTrigger
+                              render={
+                                <DropdownMenuTrigger
+                                  aria-label={`Actions for ${expense.description}`}
+                                  className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/40 rounded-full size-7 inline-flex items-center justify-center text-zinc-500 hover:bg-white/10 hover:text-white transition-colors cursor-pointer"
+                                />
+                              }
+                            >
+                              <MoreVertical className="size-3.5" aria-hidden />
+                            </TooltipTrigger>
+                            <TooltipContent>Edit or delete</TooltipContent>
+                          </Tooltip>
+                          <DropdownMenuContent align="end" className="border-white/12 bg-[#121216] text-zinc-100">
+                            <DropdownMenuItem
+                              onClick={() => setEditing(expense)}
+                              className="cursor-pointer"
+                            >
+                              <Pencil className="mr-2 size-3.5" /> Edit
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              className="text-red-400 focus:text-red-300 focus:bg-red-500/10 cursor-pointer"
+                              onClick={() => handleDelete(expense.id)}
+                            >
+                              <Trash2 className="mr-2 size-3.5" /> Delete
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </td>
+                    </motion.tr>
+                  )
+                })}
+              </AnimatePresence>
+            </tbody>
+          </table>
+        </div>
       </div>
-    </div>
+
+      <AddExpenseModal
+        isOpen={editing !== null}
+        onClose={() => setEditing(null)}
+        expense={editing}
+        onSuccess={onMutated}
+      />
+    </>
   )
 }
