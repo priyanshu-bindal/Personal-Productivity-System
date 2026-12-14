@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef, Suspense } from 'react'
+import { useState, useEffect, Suspense } from 'react'
 import { usePathname, useSearchParams } from 'next/navigation'
 import { TrafficLoader } from '@/components/ui/traffic-loader'
 
@@ -8,65 +8,54 @@ function NavLoadingContent() {
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const [isVisible, setIsVisible] = useState(false)
-  const timerRef = useRef<NodeJS.Timeout | null>(null)
-  const maxTimeoutRef = useRef<NodeJS.Timeout | null>(null)
 
-  const stopLoading = () => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current)
-      timerRef.current = null
+  // Reset the previous navigation's timers on every route or query change.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | null = null
+    let maxTimeout: ReturnType<typeof setTimeout> | null = null
+
+    const stopLoading = () => {
+      if (timer) {
+        clearTimeout(timer)
+        timer = null
+      }
+      if (maxTimeout) {
+        clearTimeout(maxTimeout)
+        maxTimeout = null
+      }
+      setIsVisible(false)
     }
-    if (maxTimeoutRef.current) {
-      clearTimeout(maxTimeoutRef.current)
-      maxTimeoutRef.current = null
-    }
-    setIsVisible(false)
-  }
 
-  const startLoading = (delay = 120) => {
-    stopLoading()
-
-    // 1. Show loader after short debounce delay
-    timerRef.current = setTimeout(() => {
-      setIsVisible(true)
-    }, delay)
-
-    // 2. Safety Fallback: Force stop loader after 3.5s to prevent infinite spinning
-    maxTimeoutRef.current = setTimeout(() => {
+    const startLoading = (delay = 120) => {
       stopLoading()
-    }, 3500)
-  }
 
-  // Always stop loader whenever pathname or searchParams change
-  useEffect(() => {
-    stopLoading()
-  }, [pathname, searchParams])
+      // 1. Show loader after short debounce delay
+      timer = setTimeout(() => {
+        setIsVisible(true)
+      }, delay)
 
-  // Stop loader if user is on an auth route
-  useEffect(() => {
-    if (pathname?.startsWith('/auth')) {
-      stopLoading()
+      // 2. Safety Fallback: Force stop loader after 3.5s to prevent infinite spinning
+      maxTimeout = setTimeout(() => {
+        stopLoading()
+      }, 3500)
     }
-  }, [pathname])
 
-  // Listen to link clicks
-  useEffect(() => {
     const handleAnchorClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null
       const anchor = target?.closest('a')
-      if (!anchor) return
+      if (!anchor || anchor.hasAttribute('data-money-tab')) return
 
       const href = anchor.getAttribute('href')
       const targetAttr = anchor.getAttribute('target')
 
       if (
-        href && 
-        href.startsWith('/') && 
+        href &&
+        href.startsWith('/') &&
         !href.startsWith('#') &&
         targetAttr !== '_blank' &&
-        !e.ctrlKey && 
-        !e.metaKey && 
-        !e.shiftKey && 
+        !e.ctrlKey &&
+        !e.metaKey &&
+        !e.shiftKey &&
         !e.altKey
       ) {
         const currentPath = window.location.pathname
@@ -101,7 +90,7 @@ function NavLoadingContent() {
       window.removeEventListener('pageshow', handlePageShow)
       stopLoading()
     }
-  }, [])
+  }, [pathname, searchParams])
 
   const isAuthPage = pathname?.startsWith('/auth')
 

@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test:expense-insights": "node --test src/lib/expense-insights/engine.test.mts src/lib/expense-insights/chat-stream.test.mts"
+    "test:expense-insights": "node --test src/lib/expense-insights/engine.test.mts src/lib/expense-insights/chat-stream.test.mts src/lib/expense-insights/agent.test.mts"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",

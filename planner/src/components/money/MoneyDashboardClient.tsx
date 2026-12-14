@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState, useTransition } from 'react'
+import { useCallback, useMemo, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { addMonths, format, subMonths } from 'date-fns'
 import { motion, useReducedMotion } from 'framer-motion'
@@ -22,7 +22,7 @@ import { ExpenseList, type ListExpense } from './ExpenseList'
 import { MindfulStreakCard } from './MindfulStreakCard'
 import { MoneyEmptyState } from './MoneyEmptyState'
 import { BentoCard, SegmentedControl, StaggerReveal } from './MoneyMotion'
-import { MoneyNav } from './MoneyNav'
+import { MoneyHeader } from './MoneyHeader'
 import { SavingsGoalsCard } from './SavingsGoalsCard'
 import { SmartInsight, type ConciseObservation } from './SmartInsight'
 import { CategoryPieChart, SpendingTrendChart, type ChartPeriod } from './SpendingCharts'
@@ -48,21 +48,18 @@ export function MoneyDashboardClient({
   streak: { current: number; best: number; limit: number } | null
 }) {
   const reduceMotion = useReducedMotion()
-  const [summary, setSummary] = useState<MoneySummaryData>(initialSummary)
+  // A revalidated server snapshot supersedes any month loaded from the previous one.
+  const [monthView, setMonthView] = useState<{ source: MoneySummaryData; data: MoneySummaryData } | null>(null)
+  const summary = monthView?.source === initialSummary ? monthView.data : initialSummary
   const [period, setPeriod] = useState<ChartPeriod>('day')
   const [hoveredCatIdx, setHoveredCatIdx] = useState<number | null>(null)
   const [isPending, startTransition] = useTransition()
-
-  // Sync when Next.js Server Component revalidates after mutations
-  useEffect(() => {
-    setSummary(initialSummary)
-  }, [initialSummary])
 
   const loadMonth = useCallback((monthKey: string) => {
     startTransition(async () => {
       try {
         const next = await getMoneySummary(monthKey)
-        setSummary(next)
+        setMonthView({ source: initialSummary, data: next })
         if (typeof window !== 'undefined') {
           const url = new URL(window.location.href)
           if (monthKey === currentMonthKey) {
@@ -76,7 +73,7 @@ export function MoneyDashboardClient({
         console.error('Failed to switch month:', err)
       }
     })
-  }, [currentMonthKey])
+  }, [currentMonthKey, initialSummary])
 
   const refreshCurrentMonth = useCallback(() => {
     loadMonth(summary.selectedMonth)
@@ -148,165 +145,198 @@ export function MoneyDashboardClient({
       ? Math.round((summary.highestCategory.amount / summary.monthTotal) * 100)
       : 0
 
+  // A short ledger leaves room for the streak alongside the goals.
+  const shortLedger = recentTransactions.length > 0 && recentTransactions.length < 4 && (goals?.length ?? 0) < 2
+  const streakCard = (
+    <StaggerReveal delay={0.27} className="order-8 min-w-0">
+      <MindfulStreakCard streak={streak} />
+    </StaggerReveal>
+  )
+
   return (
-    <div className="p-4 sm:p-6 md:p-8 lg:p-10 max-w-6xl mx-auto space-y-5 pb-24 md:pb-10 min-w-0 w-full">
-      {/* Header */}
-      <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <StaggerReveal className="min-w-0">
-          <div className="flex items-center gap-2.5">
-            <h1 className="font-money-display text-2xl sm:text-3xl font-semibold tracking-tight text-white">
-              Money
-            </h1>
-            <span className="inline-flex items-center rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 font-money-mono text-[10px] uppercase tracking-wider text-zinc-400">
-              Ledger
-            </span>
-          </div>
-          <p className="text-xs sm:text-sm text-zinc-400 mt-1">
-            Personal cashflow, spending rhythm, and category clarity.
-          </p>
-        </StaggerReveal>
+    <>
+      <MoneyHeader label="Ledger" description="Personal cashflow, spending rhythm, and category clarity.">
+        {/* Month Switcher */}
+        <div
+          className={cn(
+            'inline-flex items-center rounded-full border border-white/10 bg-zinc-950/90 p-0.5 transition-opacity duration-150',
+            isPending && 'opacity-70'
+          )}
+        >
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label="Previous month"
+                  disabled={isPending}
+                  onClick={() => loadMonth(prevMonthKey)}
+                  className="inline-flex size-8 items-center justify-center rounded-full text-zinc-400 hover:bg-white/10 hover:text-white transition-colors cursor-pointer disabled:opacity-40"
+                />
+              }
+            >
+              <ChevronLeft className="size-4" aria-hidden />
+            </TooltipTrigger>
+            <TooltipContent>Previous month</TooltipContent>
+          </Tooltip>
 
-        <StaggerReveal delay={0.05} className="flex flex-wrap items-center gap-2.5">
-          {/* Month Switcher */}
-          <div
-            className={cn(
-              'inline-flex items-center rounded-full border border-white/10 bg-zinc-950/90 p-0.5 transition-opacity duration-150',
-              isPending && 'opacity-70'
-            )}
-          >
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <button
-                    type="button"
-                    aria-label="Previous month"
-                    disabled={isPending}
-                    onClick={() => loadMonth(prevMonthKey)}
-                    className="inline-flex size-8 items-center justify-center rounded-full text-zinc-400 hover:bg-white/10 hover:text-white transition-colors cursor-pointer disabled:opacity-40"
-                  />
-                }
-              >
-                <ChevronLeft className="size-4" aria-hidden />
-              </TooltipTrigger>
-              <TooltipContent>Previous month</TooltipContent>
-            </Tooltip>
+          <span className="px-1 @min-[21rem]:min-w-[116px] @min-[21rem]:px-2 text-center font-money-mono text-xs font-medium text-zinc-200 select-none">
+            {format(selectedDate, 'MMM yyyy')}
+          </span>
 
-            <span className="min-w-[116px] px-2 text-center font-money-mono text-xs font-medium text-zinc-200 select-none">
-              {format(selectedDate, 'MMM yyyy')}
-            </span>
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <button
+                  type="button"
+                  aria-label="Next month"
+                  disabled={!canGoNext || isPending}
+                  onClick={() => canGoNext && loadMonth(nextMonthKey)}
+                  className="inline-flex size-8 items-center justify-center rounded-full text-zinc-400 hover:bg-white/10 hover:text-white transition-colors cursor-pointer disabled:opacity-25 disabled:pointer-events-none"
+                />
+              }
+            >
+              <ChevronRight className="size-4" aria-hidden />
+            </TooltipTrigger>
+            <TooltipContent>{canGoNext ? 'Next month' : 'Current month'}</TooltipContent>
+          </Tooltip>
+        </div>
 
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <button
-                    type="button"
-                    aria-label="Next month"
-                    disabled={!canGoNext || isPending}
-                    onClick={() => canGoNext && loadMonth(nextMonthKey)}
-                    className="inline-flex size-8 items-center justify-center rounded-full text-zinc-400 hover:bg-white/10 hover:text-white transition-colors cursor-pointer disabled:opacity-25 disabled:pointer-events-none"
-                  />
-                }
-              >
-                <ChevronRight className="size-4" aria-hidden />
-              </TooltipTrigger>
-              <TooltipContent>{canGoNext ? 'Next month' : 'Current month'}</TooltipContent>
-            </Tooltip>
-          </div>
+        <DashboardActionButtons onSaved={refreshCurrentMonth} />
+      </MoneyHeader>
 
-          <DashboardActionButtons onSaved={refreshCurrentMonth} />
-        </StaggerReveal>
-      </header>
-
-      <MoneyNav />
-
-      {/* Asymmetrical Bento Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 items-start gap-4 min-w-0">
-        {/* ROW 1 LEFT: Monthly Spending Hero Card (8 cols) */}
-        <BentoCard index={0} className="lg:col-span-8 p-4 sm:p-6 flex flex-col justify-between gap-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-money-mono text-[11px] uppercase tracking-[0.14em] text-zinc-400">
-                  Monthly Spending
-                </span>
-                {summary.monthComparisonPct !== null ? (
-                  <span
-                    className={cn(
-                      'inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 font-money-mono text-[10px] tabular-nums',
-                      summary.monthComparisonPct > 0
-                        ? 'border-red-400/20 bg-red-500/10 text-red-300'
-                        : 'border-emerald-400/20 bg-emerald-500/10 text-emerald-300'
-                    )}
-                  >
-                    {summary.monthComparisonPct > 0 ? (
-                      <ArrowUpRight className="size-3" aria-hidden />
-                    ) : (
-                      <ArrowDownRight className="size-3" aria-hidden />
-                    )}
-                    {Math.abs(summary.monthComparisonPct).toFixed(1)}% vs {prevMonthShort}
+      <div className="money-tab-panel money-overview order-3">
+        <div className="money-stack">
+          <BentoCard index={0} className="order-1 col-span-full p-4 sm:p-6 flex flex-col justify-between gap-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-money-mono text-[11px] uppercase tracking-[0.14em] text-zinc-400">
+                    Monthly Spending
                   </span>
-                ) : (
-                  <span className="inline-flex items-center rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 font-money-mono text-[10px] text-zinc-400">
-                    {format(selectedDate, 'MMMM')}
-                  </span>
-                )}
-              </div>
+                  {summary.monthComparisonPct !== null ? (
+                    <span
+                      className={cn(
+                        'inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 font-money-mono text-[10px] tabular-nums',
+                        summary.monthComparisonPct > 0
+                          ? 'border-red-400/20 bg-red-500/10 text-red-300'
+                          : 'border-emerald-400/20 bg-emerald-500/10 text-emerald-300'
+                      )}
+                    >
+                      {summary.monthComparisonPct > 0 ? (
+                        <ArrowUpRight className="size-3" aria-hidden />
+                      ) : (
+                        <ArrowDownRight className="size-3" aria-hidden />
+                      )}
+                      {Math.abs(summary.monthComparisonPct).toFixed(1)}% vs {prevMonthShort}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 font-money-mono text-[10px] text-zinc-400">
+                      {format(selectedDate, 'MMMM')}
+                    </span>
+                  )}
+                </div>
 
-              <div className="font-money-display text-4xl sm:text-5xl font-semibold tracking-tight text-white">
-                <AnimatedAmount amount={summary.monthTotal} maximumFractionDigits={0} />
-              </div>
+                <div className="font-money-display text-4xl sm:text-5xl font-semibold tracking-tight text-white">
+                  <AnimatedAmount amount={summary.monthTotal} maximumFractionDigits={0} />
+                </div>
 
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-money-mono text-[11px] text-zinc-400">
-                <span>
-                  Avg{' '}
-                  <strong className="font-medium text-zinc-200">
-                    <AnimatedAmount amount={Math.round(summary.avgDaily)} maximumFractionDigits={0} />
-                  </strong>
-                  /day
-                </span>
-                {summary.highestDay.amount > 0 && summary.highestDay.date !== 'N/A' && (
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-money-mono text-[11px] text-zinc-400">
                   <span>
-                    Peak{' '}
+                    Avg{' '}
                     <strong className="font-medium text-zinc-200">
-                      {rupees(summary.highestDay.amount)}
-                    </strong>{' '}
-                    on {format(new Date(`${summary.highestDay.date}T12:00:00`), 'MMM d')}
+                      <AnimatedAmount amount={Math.round(summary.avgDaily)} maximumFractionDigits={0} />
+                    </strong>
+                    /day
                   </span>
-                )}
-                <span>
-                  <strong className="font-medium text-zinc-200">
-                    {summary.monthExpenses.length}
-                  </strong>{' '}
-                  {summary.monthExpenses.length === 1 ? 'entry' : 'entries'}
-                </span>
+                  {summary.highestDay.amount > 0 && summary.highestDay.date !== 'N/A' && (
+                    <span>
+                      Peak{' '}
+                      <strong className="font-medium text-zinc-200">
+                        {rupees(summary.highestDay.amount)}
+                      </strong>{' '}
+                      on {format(new Date(`${summary.highestDay.date}T12:00:00`), 'MMM d')}
+                    </span>
+                  )}
+                  <span>
+                    <strong className="font-medium text-zinc-200">
+                      {summary.monthExpenses.length}
+                    </strong>{' '}
+                    {summary.monthExpenses.length === 1 ? 'entry' : 'entries'}
+                  </span>
+                </div>
               </div>
+
+              <SegmentedControl
+                options={PERIOD_OPTIONS}
+                value={period}
+                onChange={setPeriod}
+                layoutId="money-hero-chart-period"
+                ariaLabel="Chart time granularity"
+              />
             </div>
 
-            <SegmentedControl
-              options={PERIOD_OPTIONS}
-              value={period}
-              onChange={setPeriod}
-              layoutId="money-hero-chart-period"
-              ariaLabel="Chart time granularity"
-            />
-          </div>
+            <div className="pt-1">
+              <SpendingTrendChart
+                selectedMonth={summary.selectedMonth}
+                daysInMonth={summary.daysInMonth}
+                daysElapsed={summary.daysElapsed}
+                isCurrentMonth={summary.isCurrentMonth}
+                dailyData={summary.dailyData}
+                monthlyHistory={summary.monthlyHistory ?? []}
+                period={period}
+              />
+            </div>
+          </BentoCard>
 
-          <div className="pt-1">
-            <SpendingTrendChart
-              selectedMonth={summary.selectedMonth}
-              daysInMonth={summary.daysInMonth}
-              daysElapsed={summary.daysElapsed}
-              isCurrentMonth={summary.isCurrentMonth}
-              dailyData={summary.dailyData}
-              monthlyHistory={summary.monthlyHistory ?? []}
-              period={period}
-            />
-          </div>
-        </BentoCard>
+          <BentoCard index={5} className="order-4 col-span-full p-4 sm:p-5 flex flex-col justify-between gap-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="font-money-mono text-[11px] uppercase tracking-[0.12em] text-zinc-400">
+                  Recent Transactions
+                </h2>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  Latest entries for {format(selectedDate, 'MMMM yyyy')}
+                </p>
+              </div>
+              <Link
+                href="/money/expenses"
+                className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-zinc-300 hover:bg-white/10 hover:text-white transition-colors"
+              >
+                <span>View all ({summary.monthExpenses.length})</span>
+                <ArrowUpRight className="size-3.5" aria-hidden />
+              </Link>
+            </div>
 
-        {/* ROW 1 RIGHT: Compact Metrics + Safe to Spend (4 cols) */}
-        <div className="lg:col-span-4 flex flex-col gap-4 min-w-0">
-          <div className="grid grid-cols-2 gap-4 min-w-0">
+            <div className="flex-1">
+              {recentTransactions.length === 0 ? (
+                <MoneyEmptyState
+                  iconName="Receipt"
+                  title={`No expenses in ${format(selectedDate, 'MMMM')}`}
+                  description="Log an expense to see itemized transactions, categories, and payment methods."
+                  minHeight="min-h-[260px]"
+                  showGrid={false}
+                />
+              ) : (
+                <ExpenseList
+                  expenses={recentTransactions}
+                  showDate
+                  preview
+                  onMutated={refreshCurrentMonth}
+                />
+              )}
+            </div>
+          </BentoCard>
+
+          <StaggerReveal delay={0.27} className="order-7 min-w-0">
+            <SavingsGoalsCard goals={goals} />
+          </StaggerReveal>
+
+          {shortLedger && streakCard}
+        </div>
+
+        <div className="money-stack">
+          <div className="order-2 grid grid-cols-2 gap-3 @min-[40rem]:gap-4 min-w-0">
             <BentoCard index={1} className="p-4 flex flex-col justify-between gap-2">
               <span className="font-money-mono text-[10px] uppercase tracking-[0.12em] text-zinc-500">
                 Today
@@ -343,152 +373,103 @@ export function MoneyDashboardClient({
             </BentoCard>
           </div>
 
-          <BentoCard index={3} className="border-0 bg-transparent p-0">
+          <StaggerReveal delay={0.135} className="order-3 min-w-0">
             <DailyBudgetCard
+              className="h-full"
               budget={summary.dailyBudget}
               isCurrentMonth={summary.isCurrentMonth}
             />
-          </BentoCard>
-        </div>
+          </StaggerReveal>
 
-        {/* ROW 2 LEFT: Category Breakdown Segmented Donut + Bars (5 cols) */}
-        <BentoCard index={4} className="lg:col-span-5 p-4 sm:p-5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="font-money-mono text-[11px] uppercase tracking-[0.12em] text-zinc-400">
-                Category Breakdown
-              </h2>
-              <p className="text-xs text-zinc-500 mt-0.5">
-                Where {format(selectedDate, 'MMMM')} spending went
-              </p>
-            </div>
-            <Link
-              href="/money/categories"
-              className="inline-flex items-center gap-0.5 text-xs font-medium text-zinc-400 hover:text-white transition-colors"
-            >
-              <span>Explore</span>
-              <ArrowUpRight className="size-3.5" aria-hidden />
-            </Link>
-          </div>
-
-          {topCategories.length === 0 ? (
-            <MoneyEmptyState
-              iconName="PieChart"
-              title="No category split yet"
-              description="Add an expense to see how your spending distributes across categories."
-              minHeight="min-h-[180px]"
-            />
-          ) : (
-            <div className="space-y-3">
-              <CategoryPieChart
-                data={topCategories}
-                activeIndex={hoveredCatIdx}
-                onHoverIndex={setHoveredCatIdx}
-                totalAmount={summary.monthTotal}
-              />
-
-              <div className="space-y-1.5">
-                {topCategories.map((cat, idx) => {
-                  const Icon = CategoryIcons[cat.category] || HelpCircle
-                  const isHovered = hoveredCatIdx === idx
-                  return (
-                    <div
-                      key={cat.category}
-                      onPointerEnter={() => setHoveredCatIdx(idx)}
-                      onPointerLeave={() => setHoveredCatIdx(null)}
-                      className={cn(
-                        'space-y-1 rounded-xl px-2 py-1.5 transition-colors cursor-default',
-                        isHovered ? 'bg-white/[0.05]' : 'hover:bg-white/[0.03]'
-                      )}
-                    >
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span className="inline-flex items-center gap-2 min-w-0 font-medium text-zinc-200">
-                          <Icon className="size-3.5 text-zinc-400 shrink-0" aria-hidden />
-                          <span className="truncate">{cat.category}</span>
-                        </span>
-                        <div className="flex items-center gap-2.5 shrink-0">
-                          <span className="font-money-mono text-[11px] text-zinc-500 tabular-nums">
-                            {cat.percentage}%
-                          </span>
-                          <span className="font-money-display font-semibold text-white tabular-nums">
-                            <AnimatedAmount amount={cat.amount} maximumFractionDigits={0} />
-                          </span>
-                        </div>
-                      </div>
-                      <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
-                        <motion.div
-                          className={cn(
-                            'h-full rounded-full transition-colors',
-                            isHovered ? 'bg-white' : 'bg-zinc-300/85'
-                          )}
-                          initial={reduceMotion ? false : { width: 0 }}
-                          animate={{ width: `${cat.percentage}%` }}
-                          transition={{ duration: reduceMotion ? 0 : 0.35, ease: [0.22, 1, 0.36, 1] }}
-                        />
-                      </div>
-                    </div>
-                  )
-                })}
+          <BentoCard index={4} className="order-5 p-4 sm:p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="font-money-mono text-[11px] uppercase tracking-[0.12em] text-zinc-400">
+                  Category Breakdown
+                </h2>
+                <p className="text-xs text-zinc-500 mt-0.5">
+                  Where {format(selectedDate, 'MMMM')} spending went
+                </p>
               </div>
+              <Link
+                href="/money/categories"
+                className="inline-flex items-center gap-0.5 text-xs font-medium text-zinc-400 hover:text-white transition-colors"
+              >
+                <span>Explore</span>
+                <ArrowUpRight className="size-3.5" aria-hidden />
+              </Link>
             </div>
-          )}
-        </BentoCard>
 
-        {/* ROW 2 RIGHT: Wide Recent Transactions Card (7 cols) */}
-        <BentoCard index={5} className="lg:col-span-7 p-4 sm:p-5 flex flex-col justify-between gap-4">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="font-money-mono text-[11px] uppercase tracking-[0.12em] text-zinc-400">
-                Recent Transactions
-              </h2>
-              <p className="text-xs text-zinc-500 mt-0.5">
-                Latest entries for {format(selectedDate, 'MMMM yyyy')}
-              </p>
-            </div>
-            <Link
-              href="/money/expenses"
-              className="inline-flex items-center gap-0.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-xs font-medium text-zinc-300 hover:bg-white/10 hover:text-white transition-colors"
-            >
-              <span>View all ({summary.monthExpenses.length})</span>
-              <ArrowUpRight className="size-3.5" aria-hidden />
-            </Link>
-          </div>
-
-          <div className="flex-1">
-            {recentTransactions.length === 0 ? (
+            {topCategories.length === 0 ? (
               <MoneyEmptyState
-                iconName="Receipt"
-                title={`No expenses in ${format(selectedDate, 'MMMM')}`}
-                description="Log an expense to see itemized transactions, categories, and payment methods."
-                minHeight="min-h-[260px]"
-                showGrid={false}
+                iconName="PieChart"
+                title="No category split yet"
+                description="Add an expense to see how your spending distributes across categories."
+                minHeight="min-h-[180px]"
               />
             ) : (
-              <ExpenseList
-                expenses={recentTransactions}
-                showDate={true}
-                onMutated={refreshCurrentMonth}
-              />
+              <div className="space-y-3">
+                <CategoryPieChart
+                  data={topCategories}
+                  activeIndex={hoveredCatIdx}
+                  onHoverIndex={setHoveredCatIdx}
+                  totalAmount={summary.monthTotal}
+                />
+
+                <div className="space-y-1.5">
+                  {topCategories.map((cat, idx) => {
+                    const Icon = CategoryIcons[cat.category] || HelpCircle
+                    const isHovered = hoveredCatIdx === idx
+                    return (
+                      <div
+                        key={cat.category}
+                        onPointerEnter={() => setHoveredCatIdx(idx)}
+                        onPointerLeave={() => setHoveredCatIdx(null)}
+                        className={cn(
+                          'space-y-1 rounded-xl px-2 py-1.5 transition-colors cursor-default',
+                          isHovered ? 'bg-white/[0.05]' : 'hover:bg-white/[0.03]'
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="inline-flex items-center gap-2 min-w-0 font-medium text-zinc-200">
+                            <Icon className="size-3.5 text-zinc-400 shrink-0" aria-hidden />
+                            <span className="truncate">{cat.category}</span>
+                          </span>
+                          <div className="flex items-center gap-2.5 shrink-0">
+                            <span className="font-money-mono text-[11px] text-zinc-500 tabular-nums">
+                              {cat.percentage}%
+                            </span>
+                            <span className="font-money-display font-semibold text-white tabular-nums">
+                              <AnimatedAmount amount={cat.amount} maximumFractionDigits={0} />
+                            </span>
+                          </div>
+                        </div>
+                        <div className="h-1.5 w-full overflow-hidden rounded-full bg-white/[0.06]">
+                          <motion.div
+                            className={cn(
+                              'h-full rounded-full transition-colors',
+                              isHovered ? 'bg-white' : 'bg-zinc-300/85'
+                            )}
+                            initial={reduceMotion ? false : { width: 0 }}
+                            animate={{ width: `${cat.percentage}%` }}
+                            transition={{ duration: reduceMotion ? 0 : 0.35, ease: [0.22, 1, 0.36, 1] }}
+                          />
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              </div>
             )}
-          </div>
-        </BentoCard>
+          </BentoCard>
 
-        {/* ROW 3: Insights + Savings Goals + Mindful Streak (4 + 4 + 4 cols) */}
-        <BentoCard index={6} className="lg:col-span-4 border-0 bg-transparent p-0">
-          <SmartInsight
-            data={summary.smartInsight}
-            observations={observations}
-          />
-        </BentoCard>
+          <StaggerReveal delay={0.27} className="order-6 min-w-0">
+            <SmartInsight data={summary.smartInsight} observations={observations} />
+          </StaggerReveal>
 
-        <BentoCard index={7} className="lg:col-span-4 border-0 bg-transparent p-0">
-          <SavingsGoalsCard goals={goals} />
-        </BentoCard>
-
-        <BentoCard index={8} className="lg:col-span-4 border-0 bg-transparent p-0">
-          <MindfulStreakCard streak={streak} />
-        </BentoCard>
+          {!shortLedger && streakCard}
+        </div>
       </div>
-    </div>
+    </>
   )
 }

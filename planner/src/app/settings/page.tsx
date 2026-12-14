@@ -1,14 +1,12 @@
 import { getUserProfile } from '@/lib/settings-actions'
 import { SettingsClient } from '@/components/settings/SettingsClient'
-import { createClient } from '@/lib/supabase/server'
+import { getCurrentUser } from '@/lib/auth'
 import { redirect } from 'next/navigation'
 
 export const metadata = {
   title: 'Settings | FocusFlow',
-  description: 'Manage your account details, practice preferences, theme, and data privacy.'
+  description: 'Manage your profile, practice sessions, reminders, and account data.'
 }
-
-import { getCurrentUser } from '@/lib/auth'
 
 export default async function SettingsPage() {
   const user = await getCurrentUser()
@@ -24,7 +22,7 @@ export default async function SettingsPage() {
   }
 
   return (
-    <div className="p-4 md:p-10 max-w-6xl mx-auto space-y-8 pb-24 md:pb-10">
+    <div className="@container mx-auto w-full min-w-0 max-w-6xl px-4 pt-6 pb-10 sm:px-8 md:pt-10 lg:px-10">
       <SettingsClient initialProfile={profile} />
     </div>
   )

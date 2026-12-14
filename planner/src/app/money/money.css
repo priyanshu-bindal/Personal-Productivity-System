@@ -19,6 +19,42 @@
   font-family: var(--font-money-mono), ui-monospace, SFMono-Regular, monospace;
 }
 
+/* Keep the current header mounted while the next tab loads. */
+.money-tab-skeleton ~ .money-tab-panel {
+  display: none;
+}
+
+.money-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.money-stack {
+  display: contents;
+}
+
+/* Use the width left after the sidebar and page padding. */
+@container (min-width: 40rem) {
+  .money-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 55rem) {
+  .money-overview {
+    grid-template-columns: minmax(0, 1.7fr) minmax(20rem, 1fr);
+    align-items: start;
+  }
+
+  .money-stack {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    gap: 1rem;
+  }
+}
+
 .money-card {
   background-color: var(--money-surface);
   border: 1px solid var(--money-border);
@@ -33,21 +69,6 @@
 .money-card-subtle {
   background-color: var(--money-surface-elevated);
   border: 1px solid var(--money-border);
-}
-
-@keyframes money-skeleton-shimmer {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(100%);
-  }
-}
-
-.money-skeleton-bar {
-  position: relative;
-  overflow: hidden;
-  background-color: rgba(255, 255, 255, 0.05);
 }
 
 .money-dark-scrollbar {
@@ -86,19 +107,4 @@
   -webkit-appearance: none;
   display: none;
   margin: 0;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .money-skeleton-bar::after {
-    content: "";
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-      90deg,
-      transparent,
-      rgba(255, 255, 255, 0.06),
-      transparent
-    );
-    animation: money-skeleton-shimmer 1.5s ease-in-out infinite;
-  }
 }

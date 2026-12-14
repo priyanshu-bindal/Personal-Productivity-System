@@ -31,11 +31,13 @@ export function ExpenseList({
   expenses,
   showDate = false,
   compact = false,
+  preview = false,
   onMutated,
 }: {
   expenses: ListExpense[]
   showDate?: boolean
   compact?: boolean
+  preview?: boolean
   onMutated?: () => void
 }) {
   const router = useRouter()
@@ -72,9 +74,13 @@ export function ExpenseList({
 
   return (
     <>
-      <div>
+      <div className="@container/ledger">
         {/* Mobile & Compact Card List */}
-        <div className={cn('space-y-2', showDate ? 'lg:hidden' : '')}>
+        <div className={cn(
+          'space-y-2',
+          showDate && '@min-[37rem]/ledger:hidden',
+          preview && 'money-dark-scrollbar max-h-[38rem] overflow-y-auto'
+        )}>
           <AnimatePresence initial={false}>
             {expenses.map((expense) => {
               const Icon = CategoryIcons[expense.category] || HelpCircle
@@ -166,11 +172,15 @@ export function ExpenseList({
         <div
           className={cn(
             'overflow-x-auto rounded-xl border border-white/[0.08] bg-white/[0.015]',
-            showDate ? 'hidden lg:block' : 'hidden'
+            preview && 'money-dark-scrollbar max-h-[38rem]',
+            showDate ? 'hidden @min-[37rem]/ledger:block' : 'hidden'
           )}
         >
           <table className="w-full text-sm text-left">
-            <thead className="border-b border-white/[0.08] bg-white/[0.02] font-money-mono text-[10px] uppercase tracking-wider text-zinc-500">
+            <thead className={cn(
+              'border-b border-white/[0.08] font-money-mono text-[10px] uppercase tracking-wider text-zinc-500',
+              preview ? 'sticky top-0 z-10 bg-[#151517]' : 'bg-white/[0.02]'
+            )}>
               <tr>
                 <th className="px-4 py-2.5 font-medium">Description</th>
                 <th className="px-3 py-2.5 font-medium">Category</th>
@@ -200,7 +210,7 @@ export function ExpenseList({
                       className="hover:bg-white/[0.03] transition-colors group"
                     >
                       <td className="px-4 py-3 font-medium text-zinc-100">
-                        <p className="break-words leading-snug">{expense.description}</p>
+                        <p className="wrap-anywhere leading-snug">{expense.description}</p>
                         {!compact && (
                           <ExpenseRowCompanion
                             id={expense.id}

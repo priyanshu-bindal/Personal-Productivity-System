@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Geist, Geist_Mono, Space_Grotesk } from 'next/font/google'
+import { MoneyNav } from '@/components/money/MoneyNav'
 import './money.css'
 
 const geistSans = Geist({
@@ -26,7 +27,10 @@ export default function MoneyLayout({ children }: { children: ReactNode }) {
     <div
       className={`${geistSans.variable} ${spaceGrotesk.variable} ${geistMono.variable} money-shell min-h-screen w-full min-w-0`}
     >
-      {children}
+      <div className="@container mx-auto flex w-full min-w-0 max-w-6xl flex-col gap-5 p-4 pb-24 sm:p-6 sm:pb-24 md:p-8 md:pb-10 lg:p-10">
+        <MoneyNav />
+        {children}
+      </div>
     </div>
   )
 }

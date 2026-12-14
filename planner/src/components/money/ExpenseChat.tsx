@@ -3,9 +3,11 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { MessageCircle, Send, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { createClient } from '@/lib/supabase/client'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { expenseChatSuggestions } from '@/lib/expense-insights/chat-stream'
+import { summarizeQuestion, type Summary } from '@/lib/expense-insights/intent'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 
 type Message = { role: 'user' | 'assistant'; content: string }
@@ -18,8 +20,26 @@ export function ExpenseChat() {
   const [busy, setBusy] = useState(false)
   const controller = useRef<AbortController | null>(null)
   const transcript = useRef<HTMLDivElement>(null)
+  const summary = useRef<Summary>({})
 
-  useEffect(() => () => controller.current?.abort(), [])
+  useEffect(() => {
+    let owner: string | undefined
+    const { data } = createClient().auth.onAuthStateChange((event, session) => {
+      const next = session?.user.id
+      if (event === 'SIGNED_OUT' || (owner && owner !== next)) {
+        controller.current?.abort()
+        summary.current = {}
+        setMessages([])
+        setDraft('')
+        setOpen(false)
+      }
+      owner = next
+    })
+    return () => {
+      controller.current?.abort()
+      data.subscription.unsubscribe()
+    }
+  }, [])
   useEffect(() => {
     const log = transcript.current
     if (open && log) log.scrollTop = log.scrollHeight
@@ -49,8 +69,10 @@ export function ExpenseChat() {
         method: 'POST',
         signal: current.signal,
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: next.slice(-6) }),
+        body: JSON.stringify({ messages: next.slice(-1), summary: summary.current }),
       })
+      if (!response.headers.get('content-type')?.startsWith('text/plain')) throw new Error('Unexpected response')
+
       if (!response.body) throw new Error('Missing chat response')
       const reader = response.body.getReader()
       const decoder = new TextDecoder()
@@ -64,12 +86,13 @@ export function ExpenseChat() {
       } finally {
         reader.releaseLock()
       }
+      if (reply && response.ok && !current.signal.aborted) summary.current = summarizeQuestion(summary.current, content)
       if (!reply && !current.signal.aborted) {
         setReply('Expense chat didn’t return a response. Please try again.')
       }
     } catch {
-      if (!current.signal.aborted && !reply) {
-        setReply('Expense chat is unavailable right now. You can still review your figures in Money.')
+      if (!current.signal.aborted) {
+        setReply(reply ? reply + '\nThe connection closed early. Please retry.' : 'Could not connect to Money chat. Please retry.')
       }
     } finally {
       if (controller.current === current) {

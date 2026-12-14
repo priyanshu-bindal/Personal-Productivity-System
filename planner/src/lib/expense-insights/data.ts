@@ -1,7 +1,28 @@
 import { createHash } from 'node:crypto'
 import { endOfMonth, format, startOfMonth } from 'date-fns'
 import type { createClient } from '@/lib/supabase/server'
-import { buildInsight, classify, detectPatterns, expenseCategories, indiaDateKey, type Expense, type ExpenseCategory, type Insight, type ItemMemory, type QuickCategoryHint, type SavingsGoal } from './engine'
+import { buildInsight, classify, detectPatterns, expenseCategories, indiaDateKey, type Expense, type ExpenseCategory, type Insight, type ItemMemory, type QuickCategoryHint, type SavingsGoal } from './engine.ts'
+import { similarityThreshold, type RecordRow } from './retrieval.ts'
+import { normalize } from './engine.ts'
+
+export async function loadEvidence(db: Database, owner: string, from: string, to: string, category?: string,
+  search?: { term?:string; question:string }) {
+  if (search && process.env.EXPENSE_RETRIEVAL === 'pgvector') {
+    const params = { first_day:from, last_day:to, scope_category:category ?? null,
+      search_text:normalize(search.term || search.question).slice(0,512),
+      item_only:!!search.term, min_score:similarityThreshold() }
+    const result = await loadAll<RecordRow>((start,end)=>db.rpc('expense_evidence',params)
+      .order('expense_date').order('id').range(start,end))
+    if (result.complete) return result
+    console.warn('expense_retrieval',{outcome:'local_fallback'})
+  }
+  return loadAll<RecordRow>((start, end) => {
+    const query = db.from('expenses').select('id,description,note,amount,category,expense_date,kind,kind_source')
+      .eq('user_id', owner).is('deleted_at', null).gte('expense_date', from).lte('expense_date', to)
+    if (category) query.eq('category', category)
+    return query.order('expense_date').order('id').range(start, end)
+  })
+}
 
 export type Database = Awaited<ReturnType<typeof createClient>>
 export type StoredExpense = Expense & {

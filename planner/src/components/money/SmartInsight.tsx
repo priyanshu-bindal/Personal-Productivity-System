@@ -172,14 +172,7 @@ export function SmartInsight({
           />
         </summary>
         <div className="mt-2.5 text-xs text-zinc-400 leading-relaxed" aria-live="polite">
-          {loading ? (
-            <div aria-label="Loading weekly summary" className="space-y-2 py-1">
-              <div className="h-2.5 w-full rounded money-skeleton-bar" />
-              <div className="h-2.5 w-4/5 rounded money-skeleton-bar" />
-            </div>
-          ) : (
-            summary
-          )}
+          {loading ? 'Loading weekly summary…' : summary}
         </div>
       </details>
     </div>

@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import { z } from 'zod'
-import { thresholds } from './config'
-import { expenseCategories, kinds } from './engine'
+import { thresholds } from './config.ts'
+import { expenseCategories, kinds } from './engine.ts'
 
 const feedback = z.object({
   kind: z.enum(kinds),
@@ -30,8 +30,7 @@ const insightFormat = {
   },
 }
 
-export function expenseAISettings() {
-  const key = process.env.OPENAI_API_KEY
+export function expenseAISettings(key = process.env.OPENAI_API_KEY) {
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   if (!key || !serviceKey || !url) return null

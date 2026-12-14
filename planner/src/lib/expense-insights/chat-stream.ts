@@ -31,7 +31,7 @@ export async function* readStreamEvents(body: ReadableStream<Uint8Array>) {
         if (data === '[DONE]') return
         if (data) yield JSON.parse(data) as unknown
       }
-      if (done) return
+      if (done) throw new Error('Incomplete stream')
     }
   } finally {
     await reader.cancel().catch(() => undefined)
@@ -51,12 +51,14 @@ export function chatProviderFailure(status: number, body: unknown) {
   const error = body && typeof body === 'object' && 'error' in body ? body.error : null
   const code = error && typeof error === 'object' && 'code' in error ? error.code : null
   const type = error && typeof error === 'object' && 'type' in error ? error.type : null
-  if (code === 'credit_balance_exhausted' || code === 'insufficient_quota' || type === 'insufficient_quota') {
-    return { billing: true, message: 'OpenAI API credits are exhausted for this project. Add credits or use a key from a funded API project to resume AI chat.' }
+  if (status === 402 || code === 'credit_balance_exhausted' || code === 'insufficient_quota' || type === 'insufficient_quota') {
+    return { billing: true, message: 'AI credits are exhausted. Direct Money lookups still work.' }
   }
   if (status === 401 || status === 403) {
-    return { billing: false, message: 'OpenAI rejected the configured API credentials. Check the server key and its project permissions.' }
+    return { billing: false, message: 'The AI provider rejected the configured API credentials.' }
   }
-  if (status === 429) return { billing: false, message: 'OpenAI is rate limiting requests. Try again in a moment.' }
+  if (status === 429) return { billing: false, message: 'The AI provider is rate limiting requests. Try again in a moment.' }
+  if (status === 404 || code === 'model_not_found') return { billing: false, message: 'The configured chat model is unavailable. Check the model and project access.' }
+  if (status === 400 || status === 422) return { billing: false, message: 'The provider rejected the chat configuration. Check model options and tool schemas.' }
   return null
 }

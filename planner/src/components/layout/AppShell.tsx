@@ -21,13 +21,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   return (
     <>
       <Sidebar />
-      <div className="flex-1 flex flex-col min-h-screen min-w-0 w-full max-w-full md:pl-64 pb-16 md:pb-0">
+      <div className="flex-1 flex flex-col min-h-screen min-w-0 w-full max-w-full md:pl-64 md:peer-data-[collapsed=true]/sidebar:pl-[77px] motion-safe:transition-[padding-left] motion-safe:duration-200 pb-16 md:pb-0">
         <main className="flex-1 min-w-0 w-full max-w-full">
           {children}
         </main>
       </div>
       <BottomNav />
-      <QuickAdd />
+      {pathname !== '/settings' && <QuickAdd />}
     </>
   )
 }
