@@ -561,11 +561,11 @@ export function CategoryPieChart({
   }
 
   const total = totalAmount ?? data.reduce((sum, item) => sum + item.amount, 0)
-  const size = 188
+  const size = 208
   const cx = size / 2
   const cy = size / 2
-  const radius = 70
-  const strokeWidth = 16
+  const radius = 78
+  const strokeWidth = 17
   const circumference = 2 * Math.PI * radius
   const isSingle = data.length === 1
   const gapPx = isSingle ? 0 : 4.5
@@ -592,8 +592,8 @@ export function CategoryPieChart({
   const hoveredSegment = activeIndex !== null ? segments[activeIndex] : null
 
   return (
-    <div className="relative flex items-center justify-center w-full py-1 select-none">
-      <div className="relative size-[188px]">
+    <div className="relative flex items-center justify-center w-full select-none">
+      <div className="relative size-[208px]">
         <svg
           viewBox={`0 0 ${size} ${size}`}
           className="size-full -rotate-90 overflow-visible"

@@ -220,7 +220,7 @@ export function MoneyDashboardClient({
       <MoneyNav />
 
       {/* Asymmetrical Bento Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 min-w-0">
+      <div className="grid grid-cols-1 lg:grid-cols-12 items-start gap-4 min-w-0">
         {/* ROW 1 LEFT: Monthly Spending Hero Card (8 cols) */}
         <BentoCard index={0} className="lg:col-span-8 p-4 sm:p-6 flex flex-col justify-between gap-4">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -343,17 +343,16 @@ export function MoneyDashboardClient({
             </BentoCard>
           </div>
 
-          <BentoCard index={3} className="flex-1 border-0 bg-transparent p-0">
+          <BentoCard index={3} className="border-0 bg-transparent p-0">
             <DailyBudgetCard
               budget={summary.dailyBudget}
               isCurrentMonth={summary.isCurrentMonth}
-              className="h-full"
             />
           </BentoCard>
         </div>
 
         {/* ROW 2 LEFT: Category Breakdown Segmented Donut + Bars (5 cols) */}
-        <BentoCard index={4} className="lg:col-span-5 p-4 sm:p-5 flex flex-col justify-between gap-4">
+        <BentoCard index={4} className="lg:col-span-5 p-4 sm:p-5 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="font-money-mono text-[11px] uppercase tracking-[0.12em] text-zinc-400">
@@ -377,10 +376,10 @@ export function MoneyDashboardClient({
               iconName="PieChart"
               title="No category split yet"
               description="Add an expense to see how your spending distributes across categories."
-              minHeight="min-h-[240px]"
+              minHeight="min-h-[180px]"
             />
           ) : (
-            <div className="space-y-4">
+            <div className="space-y-3">
               <CategoryPieChart
                 data={topCategories}
                 activeIndex={hoveredCatIdx}
@@ -388,7 +387,7 @@ export function MoneyDashboardClient({
                 totalAmount={summary.monthTotal}
               />
 
-              <div className="space-y-2.5 pt-1">
+              <div className="space-y-1.5">
                 {topCategories.map((cat, idx) => {
                   const Icon = CategoryIcons[cat.category] || HelpCircle
                   const isHovered = hoveredCatIdx === idx
@@ -398,7 +397,7 @@ export function MoneyDashboardClient({
                       onPointerEnter={() => setHoveredCatIdx(idx)}
                       onPointerLeave={() => setHoveredCatIdx(null)}
                       className={cn(
-                        'space-y-1.5 rounded-xl px-2.5 py-2 transition-colors cursor-default',
+                        'space-y-1 rounded-xl px-2 py-1.5 transition-colors cursor-default',
                         isHovered ? 'bg-white/[0.05]' : 'hover:bg-white/[0.03]'
                       )}
                     >
@@ -479,16 +478,15 @@ export function MoneyDashboardClient({
           <SmartInsight
             data={summary.smartInsight}
             observations={observations}
-            className="h-full"
           />
         </BentoCard>
 
         <BentoCard index={7} className="lg:col-span-4 border-0 bg-transparent p-0">
-          <SavingsGoalsCard goals={goals} className="h-full" />
+          <SavingsGoalsCard goals={goals} />
         </BentoCard>
 
         <BentoCard index={8} className="lg:col-span-4 border-0 bg-transparent p-0">
-          <MindfulStreakCard streak={streak} className="h-full" />
+          <MindfulStreakCard streak={streak} />
         </BentoCard>
       </div>
     </div>
