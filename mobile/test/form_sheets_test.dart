@@ -70,6 +70,10 @@ void main() {
     tester.view.viewInsets = const FakeViewPadding(bottom: 440);
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(tester.testTextInput.isVisible, isFalse);
+    expect(find.text('Spanish'), findsOneWidget);
     tester.view.resetViewInsets();
     await tester.pumpAndSettle();
     expect(find.text('Spanish'), findsOneWidget);

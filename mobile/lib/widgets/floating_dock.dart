@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
+import 'package:focus_flow/features/guide/guide_host.dart';
 import 'package:flutter/services.dart';
 
 /// One tab in the dock.
@@ -296,6 +297,7 @@ class _FloatingDockState extends State<FloatingDock> {
     final color = active ? widget.accentColor : Colors.white.withAlpha(150);
 
     return SizedBox(
+      key: GuideScope.anchor(context, 'dock-${item.label}'),
       width: itemWidth,
       height: _height,
       child: Semantics(

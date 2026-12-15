@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:focus_flow/features/guide/guide_host.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
@@ -148,6 +149,7 @@ class ProgressScreen extends ConsumerWidget {
                 const SizedBox(height: 12),
 
                 Row(
+                  key: GuideScope.anchor(context, 'week'),
                   children: [
                     Expanded(
                       child: _OledProgressCard(
@@ -172,6 +174,7 @@ class ProgressScreen extends ConsumerWidget {
                 ),
                 const SizedBox(height: 12),
                 Row(
+                  key: GuideScope.anchor(context, 'streak'),
                   children: [
                     Expanded(
                       child: _OledProgressCard(

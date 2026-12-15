@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:focus_flow/features/guide/guide_host.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:lucide_icons/lucide_icons.dart';
@@ -78,6 +79,7 @@ class SkillsScreen extends ConsumerWidget {
                       children: [
                         Expanded(
                           child: Column(
+                            key: GuideScope.anchor(context, 'skillsList'),
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const Text(
@@ -103,6 +105,7 @@ class SkillsScreen extends ConsumerWidget {
                         ),
                         const SizedBox(width: 12),
                         PressableScale(
+                          key: GuideScope.anchor(context, 'addSkill'),
                           onTap: () => _openAddSkillModal(context, ref),
                           child: Container(
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),

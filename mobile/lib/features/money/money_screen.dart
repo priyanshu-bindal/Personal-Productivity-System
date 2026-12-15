@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:focus_flow/features/guide/guide_host.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -190,6 +191,7 @@ class _MoneyScreenState extends ConsumerState<MoneyScreen>
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: InkWell(
+              key: GuideScope.anchor(context, 'expense'),
               onTap: _openAddExpenseModal,
               borderRadius: BorderRadius.circular(10),
               child: Container(
@@ -258,7 +260,12 @@ class _MoneyScreenState extends ConsumerState<MoneyScreen>
               top: _MoneyTabBar.topGap,
               left: 12,
               right: 12,
-              child: Center(child: _MoneyTabBar(controller: _tabController)),
+              child: Center(
+                child: KeyedSubtree(
+                  key: GuideScope.anchor(context, 'spending'),
+                  child: _MoneyTabBar(controller: _tabController),
+                ),
+              ),
             ),
           ],
         ),

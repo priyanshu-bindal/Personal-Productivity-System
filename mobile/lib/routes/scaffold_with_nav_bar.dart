@@ -17,6 +17,8 @@ import '../providers/chat_provider.dart';
 import '../providers/nav_prefs_provider.dart';
 import '../providers/profile_provider.dart';
 import '../widgets/floating_dock.dart';
+import '../features/guide/guide_host.dart';
+import '../core/navigation/keyboard_back_scope.dart';
 import 'app_router.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -208,6 +210,14 @@ class _ScaffoldWithNavBarState extends ConsumerState<ScaffoldWithNavBar>
     with TickerProviderStateMixin, RouteAware {
   int _activationTick = 0;
   int _lastIndex = -1;
+  // Keep one entry per branch, including switches made with context.go.
+  final _tabs = <int>[0];
+
+  void _backToPreviousTab() {
+    if (_tabs.length <= 1) return;
+    _tabs.removeLast();
+    widget.navigationShell.goBranch(_tabs.last);
+  }
 
   late final AnimationController _sidebar;
   late final AnimationController _entrance;
@@ -333,6 +343,12 @@ class _ScaffoldWithNavBarState extends ConsumerState<ScaffoldWithNavBar>
   Widget build(BuildContext context) {
     final currentIndex = widget.navigationShell.currentIndex;
     if (currentIndex != _lastIndex) {
+      // Preserve the launch tab at the base even when Today is revisited.
+      if (_tabs.last != currentIndex) {
+        final previous = _tabs.lastIndexOf(currentIndex);
+        if (previous > 0) _tabs.removeAt(previous);
+        if (_tabs.last != currentIndex) _tabs.add(currentIndex);
+      }
       _lastIndex = currentIndex;
       _activationTick++;
     }
@@ -341,7 +357,7 @@ class _ScaffoldWithNavBarState extends ConsumerState<ScaffoldWithNavBar>
     final pinned = prefs.pinnedDestinations
         .where((d) => d.branchIndex! < _branchCount)
         .toList(growable: false);
-    final unread = ref.watch(totalUnreadChatCountProvider).value ?? 0;
+    final unread = ref.watch(totalUnreadChatCountProvider).valueOrNull ?? 0;
     final navBottom = getFloatingNavBarBottom(context);
     final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 80;
     final screenWidth = MediaQuery.sizeOf(context).width;
@@ -353,15 +369,24 @@ class _ScaffoldWithNavBarState extends ConsumerState<ScaffoldWithNavBar>
     } catch (_) {}
     final isNestedRoute = path.split('/').where((s) => s.isNotEmpty).length > 1;
 
+    final tourOpen = GuideScope.isActive(context);
+    final hasKeyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     return AppShellScope(
       openSidebar: _openSidebar,
       closeSidebar: _closeSidebar,
       child: ValueListenableBuilder<bool>(
         valueListenable: _sidebarOpen,
         builder: (context, open, child) => PopScope(
-          canPop: !open,
+          canPop: !open && !hasKeyboard && _tabs.length <= 1,
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop && open) _closeSidebar();
+            if (didPop || tourOpen) return;
+            if (hasKeyboard) {
+              dismissKeyboard();
+            } else if (open) {
+              _closeSidebar();
+            } else {
+              _backToPreviousTab();
+            }
           },
           child: child!,
         ),

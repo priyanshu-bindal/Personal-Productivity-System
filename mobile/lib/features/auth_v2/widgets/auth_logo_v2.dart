@@ -21,7 +21,7 @@ class AuthLogoV2 extends StatelessWidget {
             borderRadius: BorderRadius.circular(size * 0.28),
             border: Border.all(color: OledTheme.borderHighlight, width: 0.8),
           ),
-          child: CustomPaint(painter: _FocusMarkPainter()),
+          child: CustomPaint(painter: FocusMarkPainter()),
         ),
         const SizedBox(width: 11),
         Text(
@@ -39,7 +39,7 @@ class AuthLogoV2 extends StatelessWidget {
 }
 
 /// Concentric "focus" rings with a solid accent core.
-class _FocusMarkPainter extends CustomPainter {
+class FocusMarkPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final c = size.center(Offset.zero);

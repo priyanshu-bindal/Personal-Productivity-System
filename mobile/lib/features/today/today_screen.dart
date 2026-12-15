@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:focus_flow/features/guide/guide_host.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -248,6 +249,9 @@ class TodayScreen extends ConsumerWidget {
 
                     // ── TODAY'S LEARNING SESSIONS SECTION ───────────────────
                     Row(
+                      key: todaySessions.isEmpty
+                          ? GuideScope.anchor(context, 'sessions')
+                          : null,
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
@@ -613,6 +617,7 @@ class _TodayProgressHeroCardState extends State<_TodayProgressHeroCard>
                     children: [
                       // Animated Circular Ring Progress Indicator
                       AnimatedBuilder(
+                        key: GuideScope.anchor(context, 'ring'),
                         animation: _progressAnim,
                         builder: (context, _) {
                           final curVal = progressFraction * _progressAnim.value;
@@ -1025,6 +1030,7 @@ class _TodaySessionCardState extends State<_TodaySessionCard>
 
               // Complete button or Done badge
               AnimatedSwitcher(
+                key: widget.index == 1 ? GuideScope.anchor(context, 'sessions') : null,
                 duration: const Duration(milliseconds: 360),
                 switchInCurve: Curves.easeOutBack,
                 switchOutCurve: Curves.easeInCubic,

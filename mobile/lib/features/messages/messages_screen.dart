@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:focus_flow/features/guide/guide_host.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -100,6 +101,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
+        key: GuideScope.anchor(context, 'chat'),
         backgroundColor: const Color(0xFF3B5B8C),
         foregroundColor: Colors.white,
         elevation: 4,
@@ -124,6 +126,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                   border: Border.all(color: const Color(0xFF2A2A31)),
                 ),
                 child: TextField(
+                  key: GuideScope.anchor(context, 'findChat'),
                   controller: _searchController,
                   style: const TextStyle(color: Color(0xFFF1F1F3), fontSize: 13.5),
                   decoration: InputDecoration(

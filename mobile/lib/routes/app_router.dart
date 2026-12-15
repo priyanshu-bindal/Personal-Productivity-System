@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:focus_flow/features/guide/guide_host.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../services/supabase_service.dart';
@@ -123,7 +124,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         pageBuilder: (context, state, navigationShell) =>
             LiquidPageTransition.appShell(
           key: state.pageKey,
-          child: ScaffoldWithNavBar(navigationShell: navigationShell),
+          child: AppGuide(
+            section: state.uri.path.substring(1),
+            child: ScaffoldWithNavBar(navigationShell: navigationShell),
+          ),
         ),
         navigatorContainerBuilder: (context, navigationShell, children) =>
             AnimatedBranchContainer(
@@ -221,7 +225,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/messages',
         pageBuilder: (context, state) => PlatformDefaultPage(
           key: state.pageKey,
-          child: const MessagesScreen(),
+          child: const AppGuide(section: 'messages', child: MessagesScreen()),
         ),
         routes: [
           GoRoute(

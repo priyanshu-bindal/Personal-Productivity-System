@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
+import '../navigation/keyboard_back_scope.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_motion.dart';
 import '../theme/oled_theme.dart';
@@ -30,14 +31,17 @@ class CustomBottomSheet {
         barrierLabel: MaterialLocalizations.of(
           context,
         ).modalBarrierDismissLabel,
-        pageBuilder: (context, animation, secondaryAnimation) => _SheetScaffold(
-          title: title,
-          subtitle: subtitle,
-          leadingIcon: leadingIcon,
-          accentColor: accentColor,
-          animation: animation,
-          child: child,
-        ),
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            KeyboardBackScope<T>(
+              child: _SheetScaffold(
+                title: title,
+                subtitle: subtitle,
+                leadingIcon: leadingIcon,
+                accentColor: accentColor,
+                animation: animation,
+                child: child,
+              ),
+            ),
       ),
     );
   }

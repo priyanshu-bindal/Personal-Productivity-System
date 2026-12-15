@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:focus_flow/features/guide/guide_host.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons/lucide_icons.dart';
@@ -127,6 +128,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                     ),
                     // Toggle Pill
                     Container(
+                      key: GuideScope.anchor(context, 'period'),
                       padding: const EdgeInsets.all(3),
                       decoration: BoxDecoration(
                         color: OledTheme.cardElevated,
@@ -183,6 +185,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
 
                 // ── Period Navigation Bar ─────────────────────────────────────
                 AnimatedCard(
+                  key: GuideScope.anchor(context, 'dates'),
                   index: 0,
                   margin: const EdgeInsets.only(bottom: 16),
                   padding: EdgeInsets.zero,

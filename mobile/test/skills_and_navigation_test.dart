@@ -67,6 +67,34 @@ Future<void> _openSidebar(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('Back hides keyboard, then menu, then walks tab history', (tester) async {
+    await _pumpShell(tester);
+    await tester.tap(find.text('Skills'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Progress'));
+    await tester.pumpAndSettle();
+    final router = GoRouter.of(tester.element(find.byType(FloatingDock)));
+    router.go('/today');
+    await tester.pumpAndSettle();
+    router.go('/settings');
+    await tester.pumpAndSettle();
+    tester.view.viewInsets = const FakeViewPadding(bottom: 260);
+    addTearDown(tester.view.resetViewInsets);
+    await tester.pumpAndSettle();
+    expect(await tester.binding.handlePopRoute(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.text('SettingsScreenContent'), findsOneWidget);
+    tester.view.resetViewInsets();
+    await tester.pumpAndSettle();
+    await _openSidebar(tester);
+    for (final name in ['Settings', 'Today', 'Progress', 'Skills', 'Today']) {
+      expect(await tester.binding.handlePopRoute(), isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('${name}ScreenContent'), findsOneWidget);
+    }
+  });
+
+
   group('PremiumDropdownField Widget Tests', () {
     testWidgets('Renders selected value, opens popover on tap, and selects new item',
         (WidgetTester tester) async {

@@ -9,6 +9,28 @@ import 'package:focus_flow/providers/profile_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  testWidgets('Focus ID failure leaves Settings usable and retry restores copy', (tester) async {
+    var attempts = 0;
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        currentChatUserShortIdProvider.overrideWith((ref) async {
+          if (++attempts == 1) throw StateError('ID lookup failed');
+          return 'ABC12';
+        }),
+      ],
+      child: const MaterialApp(home: SettingsScreen()),
+    ));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Change Password'), findsOneWidget);
+    expect(find.text('Copy'), findsNothing);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('#ABC12'), findsOneWidget);
+    expect(find.text('Copy'), findsOneWidget);
+  });
+
+
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });

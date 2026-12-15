@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../services/supabase_service.dart';
+import '../features/guide/guide_data.dart';
 import '../services/user_session_manager.dart';
 
 final authStateProvider = StreamProvider<AuthState>((ref) {
@@ -63,6 +64,11 @@ class AuthController extends StateNotifier<AsyncValue<void>> {
         password: password,
         data: {'full_name': fullName},
       );
+      // A duplicate email can yield a masked user with empty identities.
+      final user = res.user;
+      if (user != null && (res.session != null || (user.identities?.isNotEmpty ?? false))) {
+        await GuideProgress.register(user.id);
+      }
       if (res.session != null && res.user != null) {
         if (_ref != null) {
           await _ref

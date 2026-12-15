@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:focus_flow/features/guide/guide_host.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons/lucide_icons.dart';
@@ -59,7 +60,7 @@ class NotesScreen extends ConsumerWidget {
     final searchQuery = ref.watch(noteSearchQueryProvider);
     final isNewest = ref.watch(noteSortNewestProvider);
 
-    List<Note> notes = notesAsync.value ?? [];
+    List<Note> notes = notesAsync.value?.toList() ?? [];
 
     if (searchQuery.trim().isNotEmpty) {
       final q = searchQuery.toLowerCase().trim();
@@ -104,6 +105,7 @@ class NotesScreen extends ConsumerWidget {
         ],
       ),
       floatingActionButton: FloatingActionButton(
+        key: GuideScope.anchor(context, 'note'),
         onPressed: () => _openAddNoteModal(context, ref),
         backgroundColor: AppColors.primary,
         child: const Icon(LucideIcons.plus, color: Colors.white),
@@ -120,6 +122,7 @@ class NotesScreen extends ConsumerWidget {
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
                 child: TextField(
+                  key: GuideScope.anchor(context, 'findNote'),
                   style: const TextStyle(color: AppColors.textPrimary),
                   decoration: InputDecoration(
                     hintText: 'Search notes by title, content, or tags...',

@@ -1,5 +1,5 @@
-import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:focus_flow/features/guide/guide_host.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -22,37 +22,30 @@ import '../../services/supabase_service.dart';
 import '../../services/notification_service.dart';
 import '../../services/fcm_notification_service.dart';
 import 'services/pdf_export_service.dart';
-import '../../core/widgets/shell_leading_button.dart';
+import '../../core/navigation/keyboard_back_scope.dart';
 
 // ─── COLOR SYSTEM TOKENS ───────────────────────────────────────────────────────
 // OLED-first premium palette (#000000 true black, #111316 card surface,
 // #171A20 elevated surface, #292D35 border, with restrained semantic icon accents)
 class _SettingsColors {
-  static const Color background = Color(0xFF000000);       // true OLED black (#000000)
-  static const Color card = Color(0xFF111316);             // card surface (#111316)
-  static const Color surface = Color(0xFF171A20);          // elevated surface (#171A20)
-  static const Color pressed = Color(0xFF1C2028);          // subtle pressed surface
-  static const Color border = Color(0xFF292D35);           // restrained border (#292D35)
-  static const Color textPrimary = Color(0xFFF4F7FB);      // primary text (#F4F7FB)
-  static const Color textSecondary = Color(0xFF98A2B3);    // secondary text (#98A2B3)
-  static const Color textMuted = Color(0xFF64748B);        // muted placeholder
+  static const Color background = Color(0xFF000000);
+  static const Color card = Color(0xFF141414);
+  static const Color surface = Color(0xFF202020);
 
-  // Semantic icon accents
-  static const Color emerald = Color(0xFF20D6A1);          // #20D6A1
-  static const Color cyan = Color(0xFF35D9F8);             // #35D9F8
-  static const Color violet = Color(0xFFA78BFA);           // #A78BFA
-  static const Color amber = Color(0xFFFFC66D);            // #FFC66D
-  static const Color coral = Color(0xFFFF7D87);            // #FF7D87
-  static const Color blue = Color(0xFF5B8CFF);             // #5B8CFF
+  static const Color border = Color(0xFF303030);
+  static const Color textPrimary = Color(0xFFF4F7FB);
+  static const Color textSecondary = Color(0xFFA4A4A4);
+  static const Color textMuted = Color(0xFF64748B);
 
-  // Destructive / danger alias
-  static const Color destructive = coral;                  // #FF7D87
-  static const Color destructiveBg = Color(0x18FF7D87);    // subtle coral red bg
-  static const Color destructiveBorder = Color(0x38FF7D87);// subtle coral red border
+  static const Color blue = Color(0xFF74ABFF);
+  static const Color coral = Color(0xFFFF8585);
+  static const Color destructive = coral;
+  static const Color destructiveBg = Color(0x18FF7D87);
+  static const Color destructiveBorder = Color(0x38FF7D87);
 
   // Compatibility aliases
   static const Color primaryBlue = blue;
-  static const Color cyanAccent = cyan;
+  static const Color cyanAccent = blue;
 }
 
 class SettingsScreen extends ConsumerWidget {
@@ -61,84 +54,115 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profileAsync = ref.watch(profileProvider);
-    final profile = profileAsync.value;
-    final bottomClearance = math.max(100.0, getNavBarClearance(context));
+    final profile = profileAsync.valueOrNull;
+    final bottomClearance = getNavBarClearance(context);
 
     return Scaffold(
       backgroundColor: _SettingsColors.background,
-      appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(56),
-        child: AppBar(
-          backgroundColor: _SettingsColors.background,
-          elevation: 0,
-          scrolledUnderElevation: 0,
-          leading: const Padding(
-            padding: EdgeInsets.only(left: 8),
-            child: ShellLeadingButton(),
+      appBar: AppBar(
+        backgroundColor: _SettingsColors.background,
+        scrolledUnderElevation: 0,
+        centerTitle: true,
+        leading: IconButton(
+          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+          icon: const Icon(
+            LucideIcons.arrowLeft,
+            color: _SettingsColors.textPrimary,
           ),
-          title: Text(
-            'Settings',
-            style: GoogleFonts.spaceGrotesk(
-              fontSize: 24,
-              fontWeight: FontWeight.w700,
-              color: _SettingsColors.textPrimary,
-              letterSpacing: -0.4,
-            ),
+          onPressed: () =>
+              Navigator.of(context, rootNavigator: true).maybePop(),
+        ),
+        title: const Text(
+          'Settings',
+          style: TextStyle(
+            fontWeight: FontWeight.w600,
+            fontSize: 19,
+            color: _SettingsColors.textPrimary,
           ),
-          centerTitle: false,
         ),
       ),
       body: SafeArea(
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(
-            parent: AlwaysScrollableScrollPhysics(),
-          ),
-          padding: EdgeInsets.fromLTRB(16, 12, 16, bottomClearance),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Pending Account Deletion Warning Banner (if scheduled)
-              if (profile?.hasPendingDeletion == true) ...[
-                _PendingDeletionBanner(profile: profile!),
-                const SizedBox(height: 16),
-              ],
-
-              // 1. ACCOUNT SECTION
-              const _SectionLabel(label: 'ACCOUNT'),
-              const SizedBox(height: 8),
-              _AccountCard(profile: profile),
-
-              const SizedBox(height: 18),
-
-              // 2. NOTIFICATIONS SECTION
-              const _SectionLabel(label: 'NOTIFICATIONS'),
-              const SizedBox(height: 8),
-              _NotificationsCard(profile: profile),
-
-              const SizedBox(height: 18),
-
-              // 3. DATA & PRIVACY SECTION
-              const _SectionLabel(label: 'DATA & PRIVACY'),
-              const SizedBox(height: 8),
-              const _DataAndPrivacyCard(),
-
-              const SizedBox(height: 18),
-
-              // 4. ABOUT SECTION
-              const _SectionLabel(label: 'ABOUT'),
-              const SizedBox(height: 8),
-              const _AboutCard(),
-
-              const SizedBox(height: 18),
-
-              // 5. DANGER ZONE SECTION
-              const _SectionLabel(
-                label: 'DANGER ZONE',
-                color: _SettingsColors.destructive,
+        child: Padding(
+          padding: EdgeInsets.only(bottom: bottomClearance),
+          child: TweenAnimationBuilder<double>(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 270),
+            tween: Tween(begin: 0, end: 1),
+            curve: Curves.easeOutCubic,
+            builder: (_, t, content) => Transform.translate(
+              offset: Offset(0, 10 * (1 - t)),
+              child: content,
+            ),
+            child: SingleChildScrollView(
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
               ),
-              const SizedBox(height: 8),
-              _DangerZoneCard(profile: profile),
-            ],
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Pending Account Deletion Warning Banner (if scheduled)
+                  if (profile?.hasPendingDeletion == true) ...[
+                    _PendingDeletionBanner(profile: profile!),
+                    const SizedBox(height: 16),
+                  ],
+
+                  // 1. ACCOUNT SECTION
+                  const _SectionLabel(label: 'ACCOUNT'),
+                  const SizedBox(height: 8),
+                  _AccountCard(profile: profile),
+
+                  const SizedBox(height: 18),
+
+                  // 2. NOTIFICATIONS SECTION
+                  const _SectionLabel(label: 'NOTIFICATIONS'),
+                  const SizedBox(height: 8),
+                  _NotificationsCard(profile: profile),
+
+                  const SizedBox(height: 18),
+
+                  // 3. DATA & PRIVACY SECTION
+                  const _SectionLabel(label: 'DATA & PRIVACY'),
+                  const SizedBox(height: 8),
+                  const _DataAndPrivacyCard(),
+
+                  const SizedBox(height: 18),
+
+                  const _SectionLabel(label: 'HELP'),
+                  const SizedBox(height: 8),
+                  KeyedSubtree(
+                    key: GuideScope.anchor(context, 'guides'),
+                    child: _SettingsCard(
+                      children: [
+                        _SettingsRowTile(
+                          icon: Icons.explore_outlined,
+                          title: 'Product tours',
+                          subtitle: 'Replay the welcome or a quick guide',
+                          onTap: () => GuideScope.choose(context),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+
+                  // 4. ABOUT SECTION
+                  const _SectionLabel(label: 'ABOUT'),
+                  const SizedBox(height: 8),
+                  const _AboutCard(),
+
+                  const SizedBox(height: 18),
+
+                  // 5. DANGER ZONE SECTION
+                  const _SectionLabel(
+                    label: 'DANGER ZONE',
+                    color: _SettingsColors.destructive,
+                  ),
+                  const SizedBox(height: 8),
+                  _DangerZoneCard(profile: profile),
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -161,7 +185,7 @@ class _SectionLabel extends StatelessWidget {
       child: Text(
         label,
         style: GoogleFonts.spaceGrotesk(
-          fontSize: 13,
+          fontSize: 11,
           fontWeight: FontWeight.w600,
           color: color ?? _SettingsColors.textSecondary,
           letterSpacing: 1.0,
@@ -216,8 +240,9 @@ class _PendingDeletionBannerState
   @override
   Widget build(BuildContext context) {
     final dateStr = widget.profile.deletionScheduledFor != null
-        ? DateFormat('MMM d, yyyy')
-            .format(widget.profile.deletionScheduledFor!.toLocal())
+        ? DateFormat(
+            'MMM d, yyyy',
+          ).format(widget.profile.deletionScheduledFor!.toLocal())
         : 'in 15 days';
 
     return Container(
@@ -327,29 +352,37 @@ class _SettingsCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: BoxDecoration(
-        color: backgroundColor ?? _SettingsColors.card,
-        borderRadius: BorderRadius.circular(26),
-        border: Border.all(
-          color: borderColor ?? _SettingsColors.border.withValues(alpha: 0.7),
-          width: 1,
-        ),
+    return Material(
+      color: backgroundColor ?? _SettingsColors.card,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: borderColor == null
+            ? BorderSide.none
+            : BorderSide(color: borderColor!),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
       child: Column(
         mainAxisSize: MainAxisSize.min,
-        children: children,
+        children: [
+          for (var i = 0; i < children.length; i++) ...[
+            if (i > 0)
+              const Divider(
+                height: 1,
+                thickness: 0.6,
+                indent: 50,
+                endIndent: 16,
+                color: _SettingsColors.border,
+              ),
+            children[i],
+          ],
+        ],
       ),
     );
   }
 }
 
-// ─── REUSABLE SETTINGS ROW TILE (MATCHING REFERENCE) ─────────────────────────
-
-class _SettingsRowTile extends StatefulWidget {
+class _SettingsRowTile extends StatelessWidget {
   final IconData? icon;
-  final Color iconColor;
   final String title;
   final Color? titleColor;
   final String? subtitle;
@@ -358,7 +391,6 @@ class _SettingsRowTile extends StatefulWidget {
 
   const _SettingsRowTile({
     this.icon,
-    this.iconColor = _SettingsColors.primaryBlue,
     required this.title,
     this.titleColor,
     this.subtitle,
@@ -367,120 +399,68 @@ class _SettingsRowTile extends StatefulWidget {
   });
 
   @override
-  State<_SettingsRowTile> createState() => _SettingsRowTileState();
-}
-
-class _SettingsRowTileState extends State<_SettingsRowTile> {
-  bool _isPressed = false;
-
-  @override
   Widget build(BuildContext context) {
-    final effectiveIconColor = widget.iconColor;
-    final badgeBg = Color.alphaBlend(
-      effectiveIconColor.withValues(alpha: 0.16),
-      const Color(0xFF1B1E26),
-    );
-
-    final leadingWidget = widget.icon != null
-        ? Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: badgeBg,
-              shape: BoxShape.circle,
-            ),
-            alignment: Alignment.center,
-            child: Icon(
-              widget.icon,
-              color: effectiveIconColor,
-              size: 20,
-            ),
-          )
-        : null;
-
-    final content = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 11),
-      child: Row(
-        children: [
-          if (leadingWidget != null) ...[
-            leadingWidget,
-            const SizedBox(width: 14),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  widget.title,
-                  style: GoogleFonts.inter(
-                    fontSize: 15.5,
-                    fontWeight: FontWeight.w500,
-                    color: widget.titleColor ?? _SettingsColors.textPrimary,
-                    letterSpacing: -0.2,
-                  ),
+    return InkWell(
+      onTap: onTap,
+      splashFactory: NoSplash.splashFactory,
+      highlightColor: Colors.white.withValues(alpha: 0.06),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 54),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 19,
+                  color: titleColor ?? const Color(0xFFC7C7C7),
                 ),
-                if (widget.subtitle != null && widget.subtitle!.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    widget.subtitle!,
-                    style: GoogleFonts.inter(
-                      fontSize: 12.5,
-                      color: _SettingsColors.textSecondary,
-                    ),
-                  ),
-                ],
+                const SizedBox(width: 15),
               ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          if (widget.trailing != null)
-            widget.trailing!
-          else if (widget.onTap != null)
-            Icon(
-              LucideIcons.chevronRight,
-              color: (widget.titleColor == _SettingsColors.destructive ||
-                      widget.titleColor == _SettingsColors.coral)
-                  ? _SettingsColors.coral.withValues(alpha: 0.8)
-                  : _SettingsColors.textSecondary.withValues(alpha: 0.65),
-              size: 18,
-            ),
-        ],
-      ),
-    );
-
-    if (widget.onTap != null) {
-      return PressableScale(
-        scaleFactor: 0.99,
-        duration: const Duration(milliseconds: 100),
-        onTap: widget.onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 100),
-          decoration: BoxDecoration(
-            color: _isPressed ? _SettingsColors.pressed : Colors.transparent,
-            borderRadius: BorderRadius.circular(20),
-          ),
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(20),
-              onHighlightChanged: (val) => setState(() => _isPressed = val),
-              onTap: widget.onTap,
-              hoverColor: _SettingsColors.surface,
-              splashColor: effectiveIconColor.withValues(alpha: 0.08),
-              highlightColor: _SettingsColors.pressed,
-              child: content,
-            ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: titleColor ?? _SettingsColors.textPrimary,
+                      ),
+                    ),
+                    if (subtitle != null && subtitle!.isNotEmpty) ...[
+                      const SizedBox(height: 3),
+                      Text(
+                        subtitle!,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          height: 1.3,
+                          color: _SettingsColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (trailing != null)
+                trailing!
+              else if (onTap != null)
+                const Icon(
+                  LucideIcons.chevronRight,
+                  size: 16,
+                  color: _SettingsColors.textSecondary,
+                ),
+            ],
           ),
         ),
-      );
-    }
-
-    return content;
+      ),
+    );
   }
 }
-
-// ─── ACCOUNT CARD ─────────────────────────────────────────────────────────────
 
 class _AccountCard extends ConsumerWidget {
   final UserProfile? profile;
@@ -513,136 +493,87 @@ class _AccountCard extends ConsumerWidget {
     final fullName = profile?.fullName.isNotEmpty == true
         ? profile!.fullName
         : 'FocusFlow User';
-    final initial = fullName.isNotEmpty ? fullName[0].toUpperCase() : 'U';
+    final initial = fullName.isNotEmpty
+        ? fullName.characters.first.toUpperCase()
+        : 'U';
     final email = profile?.email ?? 'No email available';
 
-    return _SettingsCard(
+    return Column(
       children: [
-        // Top: Avatar + Name + Email + Edit Profile Button
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          key: GuideScope.anchor(context, 'profile'),
+          padding: const EdgeInsets.only(top: 4, bottom: 18),
           child: Row(
             children: [
-              // Circular Avatar
-              PressableScale(
-                scaleFactor: 0.96,
-                onTap: () => _openEditProfileSheet(context),
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: Color.alphaBlend(
-                      _SettingsColors.primaryBlue.withValues(alpha: 0.16),
-                      const Color(0xFF1B1E26),
-                    ),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: _SettingsColors.primaryBlue.withValues(alpha: 0.4),
-                      width: 1.5,
-                    ),
-                  ),
-                  alignment: Alignment.center,
+              ExcludeSemantics(
+                child: CircleAvatar(
+                  radius: 28,
+                  backgroundColor: const Color(0xFFE3E5E1),
                   child: Text(
                     initial,
-                    style: GoogleFonts.spaceGrotesk(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w700,
-                      color: _SettingsColors.primaryBlue,
+                    style: const TextStyle(
+                      color: Colors.black,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
                 ),
               ),
               const SizedBox(width: 14),
-              // Name & Email
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       fullName,
-                      style: GoogleFonts.spaceGrotesk(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
+                      style: const TextStyle(
+                        fontSize: 22,
+                        letterSpacing: -0.6,
+                        fontWeight: FontWeight.w600,
                         color: _SettingsColors.textPrimary,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Text(
                       email,
-                      style: GoogleFonts.inter(
-                        fontSize: 12.5,
+                      style: const TextStyle(
+                        fontSize: 13,
                         color: _SettingsColors.textSecondary,
                       ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                     ),
                   ],
                 ),
               ),
-              const SizedBox(width: 8),
-              // Edit Profile Button
-              PressableScale(
-                scaleFactor: 0.95,
-                onTap: () => _openEditProfileSheet(context),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _SettingsColors.surface,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: _SettingsColors.primaryBlue.withValues(alpha: 0.35),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Icon(
-                        LucideIcons.edit2,
-                        size: 11,
-                        color: _SettingsColors.textSecondary,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        'Edit Profile',
-                        style: GoogleFonts.inter(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          color: _SettingsColors.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  foregroundColor: _SettingsColors.blue,
                 ),
+                onPressed: () => _openEditProfileSheet(context),
+                child: const Text('Edit Profile'),
               ),
             ],
           ),
         ),
+        _SettingsCard(
+          children: [
+            // Focus ID Row
+            const _FocusIdRow(),
 
-        // Focus ID Row
-        const _FocusIdRow(),
+            // Change Password Action Row
+            _SettingsRowTile(
+              icon: LucideIcons.keyRound,
+              title: 'Change Password',
+              onTap: () => _openChangePasswordSheet(context),
+            ),
 
-        // Change Password Action Row
-        _SettingsRowTile(
-          icon: LucideIcons.keyRound,
-          iconColor: _SettingsColors.violet,
-          title: 'Change Password',
-          subtitle: 'Update your account password',
-          onTap: () => _openChangePasswordSheet(context),
-        ),
-
-        // Sign Out Action Row
-        _SettingsRowTile(
-          icon: LucideIcons.logOut,
-          iconColor: _SettingsColors.destructive,
-          title: 'Sign Out',
-          titleColor: _SettingsColors.destructive,
-          subtitle: 'Log out of your session',
-          onTap: () => _openSignOutDialog(context, ref),
+            // Sign Out Action Row
+            _SettingsRowTile(
+              icon: LucideIcons.logOut,
+              title: 'Sign Out',
+              titleColor: _SettingsColors.destructive,
+              onTap: () => _openSignOutDialog(context, ref),
+            ),
+          ],
         ),
       ],
     );
@@ -672,18 +603,36 @@ class _FocusIdRowState extends ConsumerState<_FocusIdRow> {
   @override
   Widget build(BuildContext context) {
     final chatIdAsync = ref.watch(currentChatUserShortIdProvider);
-    final chatId = chatIdAsync.value ?? '···';
-    final canCopy = chatId != '···';
+    final chatId = chatIdAsync.asData?.value?.trim();
+    if (chatId == null || chatId.isEmpty) {
+      final loading = chatIdAsync.isLoading;
+      return _SettingsRowTile(
+        icon: LucideIcons.hash,
+        title: 'Focus ID',
+        subtitle: loading ? 'Loading...' : 'Unavailable',
+        trailing: loading
+            ? null
+            : TextButton(
+                onPressed: () {
+                  // Retry the bridge too if authentication failed or returned null.
+                  if (ref.read(firebaseChatUidProvider).valueOrNull == null) {
+                    ref.invalidate(firebaseChatUidProvider);
+                  }
+                  ref.invalidate(currentChatUserShortIdProvider);
+                },
+                child: const Text('Retry'),
+              ),
+      );
+    }
 
     return _SettingsRowTile(
       icon: LucideIcons.hash,
-      iconColor: _SettingsColors.primaryBlue,
       title: 'Focus ID',
       subtitle: '#$chatId',
-      onTap: canCopy ? () => _copy(chatId) : null,
+      onTap: () => _copy(chatId),
       trailing: PressableScale(
         scaleFactor: 0.94,
-        onTap: canCopy ? () => _copy(chatId) : null,
+        onTap: () => _copy(chatId),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 200),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -766,7 +715,8 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard>
   @override
   void didUpdateWidget(covariant _NotificationsCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.profile?.practiceReminders != oldWidget.profile?.practiceReminders) {
+    if (widget.profile?.practiceReminders !=
+        oldWidget.profile?.practiceReminders) {
       if (_isInitialized && _permissionGranted == true) {
         setState(() {
           _isEnabled = widget.profile?.practiceReminders ?? false;
@@ -799,7 +749,9 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard>
         : true;
 
     final annPref = userId != null
-        ? await NotificationService().getAnnouncementNotificationPreference(userId)
+        ? await NotificationService().getAnnouncementNotificationPreference(
+            userId,
+          )
         : true;
 
     if (mounted) {
@@ -832,7 +784,9 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard>
         : true;
 
     final annPref = userId != null
-        ? await NotificationService().getAnnouncementNotificationPreference(userId)
+        ? await NotificationService().getAnnouncementNotificationPreference(
+            userId,
+          )
         : true;
 
     setState(() {
@@ -846,9 +800,14 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard>
       if (_isEnabled) {
         final sessions = ref.read(sessionsProvider).valueOrNull ?? [];
         final todayStr = DateTime.now().toIso8601String().split('T')[0];
-        final todaySessions =
-            sessions.where((s) => s.scheduledDate == todayStr).toList();
-        await NotificationService().updateDailyReminders(userId, todaySessions, true);
+        final todaySessions = sessions
+            .where((s) => s.scheduledDate == todayStr)
+            .toList();
+        await NotificationService().updateDailyReminders(
+          userId,
+          todaySessions,
+          true,
+        );
       } else if (!permitted && savedPref) {
         await NotificationService().cancelAllReminders();
       }
@@ -893,10 +852,14 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard>
             sessions = ref.read(sessionsProvider).valueOrNull ?? [];
           }
           final todayStr = DateTime.now().toIso8601String().split('T')[0];
-          final todaySessions =
-              sessions.where((s) => s.scheduledDate == todayStr).toList();
-          await NotificationService()
-              .updateDailyReminders(userId, todaySessions, true);
+          final todaySessions = sessions
+              .where((s) => s.scheduledDate == todayStr)
+              .toList();
+          await NotificationService().updateDailyReminders(
+            userId,
+            todaySessions,
+            true,
+          );
         }
       } else {
         _showPermissionDeniedBanner();
@@ -925,8 +888,8 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard>
       if (userId != null) {
         await NotificationService().setPreference(userId, false);
         await ref
-              .read(profileProvider.notifier)
-              .updatePreferences(practiceReminders: false);
+            .read(profileProvider.notifier)
+            .updatePreferences(practiceReminders: false);
         await NotificationService().cancelAllReminders();
       }
     }
@@ -954,7 +917,10 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard>
         }
 
         if (userId != null) {
-          await NotificationService().setMessageNotificationPreference(userId, true);
+          await NotificationService().setMessageNotificationPreference(
+            userId,
+            true,
+          );
           await FcmNotificationService().syncDeviceToken(isEnabled: true);
         }
       } else {
@@ -967,7 +933,10 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard>
         }
 
         if (userId != null) {
-          await NotificationService().setMessageNotificationPreference(userId, false);
+          await NotificationService().setMessageNotificationPreference(
+            userId,
+            false,
+          );
           await FcmNotificationService().syncDeviceToken(isEnabled: false);
         }
       }
@@ -979,7 +948,10 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard>
       }
 
       if (userId != null) {
-        await NotificationService().setMessageNotificationPreference(userId, false);
+        await NotificationService().setMessageNotificationPreference(
+          userId,
+          false,
+        );
         await FcmNotificationService().syncDeviceToken(isEnabled: false);
       }
     }
@@ -997,13 +969,13 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard>
     }
 
     if (userId != null) {
-      await NotificationService()
-          .setAnnouncementNotificationPreference(userId, val);
+      await NotificationService().setAnnouncementNotificationPreference(
+        userId,
+        val,
+      );
       await FcmNotificationService().syncDeviceToken();
     }
   }
-
-
 
   void _showPermissionDeniedBanner() {
     if (!mounted) return;
@@ -1030,15 +1002,16 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard>
     required String subtitle,
     required bool value,
     required ValueChanged<bool> onChanged,
-    Color iconColor = _SettingsColors.primaryBlue,
     bool isWarning = false,
   }) {
-    final effectiveColor = isWarning ? _SettingsColors.textMuted : iconColor;
+    final effectiveColor = isWarning
+        ? _SettingsColors.textMuted
+        : _SettingsColors.blue;
     return _SettingsRowTile(
       icon: icon,
-      iconColor: effectiveColor,
       title: title,
       subtitle: subtitle,
+      onTap: () => onChanged(!value),
       trailing: Switch(
         value: value,
         activeTrackColor: effectiveColor,
@@ -1058,48 +1031,44 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard>
 
   @override
   Widget build(BuildContext context) {
-    final permissionDeniedHint =
-        _isInitialized && _permissionGranted == false;
+    final permissionDeniedHint = _isInitialized && _permissionGranted == false;
 
     return _SettingsCard(
       children: [
-        // 1. Daily Practice Reminders (Amber circular badge)
+        // 1. Daily Practice Reminders
         _buildToggleRow(
           icon: LucideIcons.bell,
           title: 'Daily Practice Reminders',
-          iconColor: _SettingsColors.amber,
           subtitle: permissionDeniedHint && !_isEnabled
               ? 'Allow in device Settings to activate'
               : _isEnabled
-                  ? 'Smart reminders are active'
-                  : 'Receive a prompt to stay on streak',
+              ? 'Practice reminders are on'
+              : 'Receive a prompt to stay on streak',
           value: _isEnabled,
           onChanged: _handleToggle,
           isWarning: permissionDeniedHint && !_isEnabled,
         ),
 
-        // 2. Direct Messages (Blue circular badge)
+        // 2. Direct Messages
         _buildToggleRow(
           icon: LucideIcons.messageSquare,
           title: 'Direct Messages',
-          iconColor: _SettingsColors.blue,
           subtitle: permissionDeniedHint && !_isMessagesEnabled
               ? 'Allow in device Settings to activate'
               : _isMessagesEnabled
-                  ? 'Instant alerts for 1-to-1 chats'
-                  : 'Chat notifications muted',
+              ? 'New chat alerts'
+              : 'Chat notifications muted',
           value: _isMessagesEnabled,
           onChanged: _handleMessagesToggle,
           isWarning: permissionDeniedHint && !_isMessagesEnabled,
         ),
 
-        // 3. Announcements & Updates (Cyan circular badge)
+        // 3. Announcements & Updates
         _buildToggleRow(
           icon: LucideIcons.megaphone,
           title: 'Announcements & Updates',
-          iconColor: _SettingsColors.cyan,
           subtitle: _isAnnouncementsEnabled
-              ? 'Important FocusFlow news & feature updates'
+              ? 'News and new features'
               : 'Announcements muted',
           value: _isAnnouncementsEnabled,
           onChanged: _handleAnnouncementsToggle,
@@ -1108,7 +1077,6 @@ class _NotificationsCardState extends ConsumerState<_NotificationsCard>
     );
   }
 }
-
 
 // ─── DATA & PRIVACY CARD ──────────────────────────────────────────────────────
 
@@ -1134,7 +1102,8 @@ class _DataAndPrivacyCardState extends ConsumerState<_DataAndPrivacyCard> {
 
   Future<void> _loadCacheMetrics() async {
     try {
-      final userId = ref.read(profileProvider).value?.id ??
+      final userId =
+          ref.read(profileProvider).value?.id ??
           ref.read(currentUserIdProvider);
       if (userId == null) return;
       final size = await CacheService().getFormattedCacheSize(userId);
@@ -1163,7 +1132,7 @@ class _DataAndPrivacyCardState extends ConsumerState<_DataAndPrivacyCard> {
 
     try {
       final profile = ref.read(profileProvider).value;
-      final focusId = ref.read(currentChatUserShortIdProvider).value;
+      final focusId = ref.read(currentChatUserShortIdProvider).valueOrNull;
 
       await PdfExportService.exportAndShareData(
         profile: profile,
@@ -1184,10 +1153,7 @@ class _DataAndPrivacyCardState extends ConsumerState<_DataAndPrivacyCard> {
         final message = e is PdfShareException
             ? "PDF created, but it couldn't be shared."
             : "Unable to export your data. Please try again.";
-        TrashConfirmationOverlay.showError(
-          context: context,
-          message: message,
-        );
+        TrashConfirmationOverlay.showError(context: context, message: message);
       }
     } finally {
       if (mounted) {
@@ -1313,7 +1279,8 @@ class _DataAndPrivacyCardState extends ConsumerState<_DataAndPrivacyCard> {
 
     setState(() => _isClearingCache = true);
     try {
-      final userId = ref.read(profileProvider).value?.id ??
+      final userId =
+          ref.read(profileProvider).value?.id ??
           ref.read(currentUserIdProvider);
       if (userId != null) {
         await CacheService().clearUser(userId);
@@ -1352,16 +1319,15 @@ class _DataAndPrivacyCardState extends ConsumerState<_DataAndPrivacyCard> {
         // Export Personal Data as PDF (fills full width properly)
         _SettingsRowTile(
           icon: LucideIcons.fileDown,
-          iconColor: _SettingsColors.cyan,
           title: 'Export Personal Data',
-          subtitle: 'Download your FocusFlow data as a PDF',
+          subtitle: 'Save a PDF copy',
           trailing: _isExporting
               ? const SizedBox(
                   width: 18,
                   height: 18,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: _SettingsColors.cyan,
+                    color: _SettingsColors.blue,
                   ),
                 )
               : null,
@@ -1371,7 +1337,6 @@ class _DataAndPrivacyCardState extends ConsumerState<_DataAndPrivacyCard> {
         // Clear Cache
         _SettingsRowTile(
           icon: LucideIcons.trash2,
-          iconColor: _SettingsColors.amber,
           title: 'Clear Cache',
           subtitle: 'Cached: $_cacheSize · Last updated: $_lastRefreshedLabel',
           trailing: _isClearingCache
@@ -1380,7 +1345,7 @@ class _DataAndPrivacyCardState extends ConsumerState<_DataAndPrivacyCard> {
                   height: 18,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: _SettingsColors.amber,
+                    color: _SettingsColors.blue,
                   ),
                 )
               : null,
@@ -1390,9 +1355,7 @@ class _DataAndPrivacyCardState extends ConsumerState<_DataAndPrivacyCard> {
         // Trash (fills full width properly)
         _SettingsRowTile(
           icon: LucideIcons.archive,
-          iconColor: _SettingsColors.emerald,
           title: 'Trash',
-          subtitle: 'Restore deleted expenses',
           onTap: () => context.push('/money/trash'),
         ),
       ],
@@ -1422,10 +1385,9 @@ class _DangerZoneCard extends ConsumerWidget {
       children: [
         _SettingsRowTile(
           icon: LucideIcons.userX,
-          iconColor: _SettingsColors.coral,
           title: 'Delete Account',
           titleColor: _SettingsColors.coral,
-          subtitle: 'Permanently delete your FocusFlow account',
+          subtitle: 'Recoverable for 15 days',
           onTap: () => _openDeleteAccountSafetyFlow(context, ref),
         ),
       ],
@@ -1439,60 +1401,58 @@ class _AboutCard extends StatelessWidget {
   const _AboutCard();
 
   void _showPolicyDialog(BuildContext context, String title, String body) {
-    _SmoothAnimatedDialog.show(
+    showModalBottomSheet<void>(
       context: context,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: GoogleFonts.spaceGrotesk(
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              color: _SettingsColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Container(
-            constraints: const BoxConstraints(maxHeight: 280),
-            child: SingleChildScrollView(
-              physics: const BouncingScrollPhysics(),
-              child: Text(
-                body,
-                style: GoogleFonts.inter(
-                  fontSize: 13,
-                  color: _SettingsColors.textSecondary,
-                  height: 1.5,
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 20),
-          Align(
-            alignment: Alignment.centerRight,
-            child: PressableScale(
-              scaleFactor: 0.96,
-              onTap: () => Navigator.of(context).pop(),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-                decoration: BoxDecoration(
-                  color: _SettingsColors.surface,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: _SettingsColors.border),
-                ),
+      useRootNavigator: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      showDragHandle: true,
+      backgroundColor: _SettingsColors.card,
+      builder: (sheet) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 0, 22, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                header: true,
                 child: Text(
-                  'Close',
-                  style: GoogleFonts.inter(
-                    fontSize: 13,
+                  title,
+                  style: const TextStyle(
+                    fontSize: 22,
                     fontWeight: FontWeight.w600,
                     color: _SettingsColors.textPrimary,
                   ),
                 ),
               ),
-            ),
+              const SizedBox(height: 16),
+              Flexible(
+                child: SingleChildScrollView(
+                  child: Text(
+                    body,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      height: 1.55,
+                      color: _SettingsColors.textPrimary,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: Colors.black,
+                  minimumSize: const Size.fromHeight(48),
+                ),
+                onPressed: () => Navigator.of(sheet).maybePop(),
+                child: const Text('Close'),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -1501,10 +1461,9 @@ class _AboutCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return _SettingsCard(
       children: [
-        // App Name & Version (Amber circular badge with 'i' icon, matching reference screenshot)
+        // App version
         const _SettingsRowTile(
           icon: LucideIcons.info,
-          iconColor: _SettingsColors.amber,
           title: 'FocusFlow',
           subtitle: 'Version 1.0.1',
         ),
@@ -1512,33 +1471,29 @@ class _AboutCard extends StatelessWidget {
         // Privacy Policy
         _SettingsRowTile(
           icon: LucideIcons.shieldCheck,
-          iconColor: _SettingsColors.blue,
           title: 'Privacy Policy',
-          subtitle: 'Learn how your data is protected',
           onTap: () => _showPolicyDialog(
             context,
             'Privacy Policy',
             'FocusFlow is engineered with strict data ownership principles.\n\n'
-            '1. Data Ownership: All skills, sessions, notes, and financial logs belong strictly to you.\n\n'
-            '2. Security: Cloud synchronization is handled through encrypted connections with Supabase row-level security.\n\n'
-            '3. No Profiling: FocusFlow never sells, shares, or monetizes personal activity or practice patterns.',
+                '1. Data Ownership: All skills, sessions, notes, and financial logs belong strictly to you.\n\n'
+                '2. Security: Cloud synchronization is handled through encrypted connections with Supabase row-level security.\n\n'
+                '3. No Profiling: FocusFlow never sells, shares, or monetizes personal activity or practice patterns.',
           ),
         ),
 
         // Terms of Service
         _SettingsRowTile(
           icon: LucideIcons.fileText,
-          iconColor: _SettingsColors.emerald,
           title: 'Terms of Service',
-          subtitle: 'User agreement and service conditions',
           onTap: () => _showPolicyDialog(
             context,
             'Terms of Service',
             'Welcome to FocusFlow.\n\n'
-            'By accessing or using FocusFlow, you agree to utilize the application for legitimate personal productivity and learning tracking.\n\n'
-            '1. Account Responsibility: You are responsible for safeguarding your login credentials.\n\n'
-            '2. Continuity: You may export or delete your personal data at any time via Settings.\n\n'
-            '3. Availability: FocusFlow strives for reliable synchronization across devices.',
+                'By accessing or using FocusFlow, you agree to utilize the application for legitimate personal productivity and learning tracking.\n\n'
+                '1. Account Responsibility: You are responsible for safeguarding your login credentials.\n\n'
+                '2. Continuity: You may export or delete your personal data at any time via Settings.\n\n'
+                '3. Availability: FocusFlow strives for reliable synchronization across devices.',
           ),
         ),
       ],
@@ -1581,9 +1536,7 @@ class _EditProfileModalState extends ConsumerState<_EditProfileModal> {
 
     setState(() => _isSaving = true);
     try {
-      await ref
-          .read(profileProvider.notifier)
-          .updateProfile(fullName: newName);
+      await ref.read(profileProvider.notifier).updateProfile(fullName: newName);
       if (mounted) {
         Navigator.of(context).pop();
         TrashConfirmationOverlay.showSuccess(
@@ -1624,7 +1577,9 @@ class _EditProfileModalState extends ConsumerState<_EditProfileModal> {
         Text(
           'Update your public name and details',
           style: GoogleFonts.inter(
-              fontSize: 12.5, color: _SettingsColors.textSecondary),
+            fontSize: 12.5,
+            color: _SettingsColors.textSecondary,
+          ),
         ),
         const SizedBox(height: 20),
 
@@ -1675,8 +1630,9 @@ class _EditProfileModalState extends ConsumerState<_EditProfileModal> {
           decoration: BoxDecoration(
             color: _SettingsColors.surface.withValues(alpha: 0.5),
             borderRadius: BorderRadius.circular(12),
-            border:
-                Border.all(color: _SettingsColors.border.withValues(alpha: 0.6)),
+            border: Border.all(
+              color: _SettingsColors.border.withValues(alpha: 0.6),
+            ),
           ),
           child: Text(
             email,
@@ -1777,9 +1733,11 @@ class _ChangePasswordModal extends StatefulWidget {
 }
 
 class _ChangePasswordModalState extends State<_ChangePasswordModal> {
-  final TextEditingController _currentPasswordController = TextEditingController();
+  final TextEditingController _currentPasswordController =
+      TextEditingController();
   final TextEditingController _newPasswordController = TextEditingController();
-  final TextEditingController _confirmPasswordController = TextEditingController();
+  final TextEditingController _confirmPasswordController =
+      TextEditingController();
 
   final FocusNode _currentFocusNode = FocusNode();
   final FocusNode _newFocusNode = FocusNode();
@@ -1838,7 +1796,9 @@ class _ChangePasswordModalState extends State<_ChangePasswordModal> {
     final newPassword = _newPasswordController.text;
     final confirmPassword = _confirmPasswordController.text;
 
-    if (currentPassword.isEmpty || newPassword.isEmpty || confirmPassword.isEmpty) {
+    if (currentPassword.isEmpty ||
+        newPassword.isEmpty ||
+        confirmPassword.isEmpty) {
       setState(() {
         _hasCurrentError = currentPassword.isEmpty;
         _hasNewError = newPassword.isEmpty;
@@ -1904,7 +1864,9 @@ class _ChangePasswordModalState extends State<_ChangePasswordModal> {
       }
     } catch (e) {
       if (mounted) {
-        final isInvalidCreds = e.toString().contains('Invalid login credentials');
+        final isInvalidCreds = e.toString().contains(
+          'Invalid login credentials',
+        );
         setState(() {
           _isUpdating = false;
           _hasCurrentError = isInvalidCreds;
@@ -1974,11 +1936,16 @@ class _ChangePasswordModalState extends State<_ChangePasswordModal> {
           child: _errorMessage != null
               ? Container(
                   margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
                   decoration: BoxDecoration(
                     color: _SettingsColors.destructiveBg,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: _SettingsColors.destructiveBorder),
+                    border: Border.all(
+                      color: _SettingsColors.destructiveBorder,
+                    ),
                   ),
                   child: Row(
                     children: [
@@ -2011,7 +1978,8 @@ class _ChangePasswordModalState extends State<_ChangePasswordModal> {
           focusNode: _currentFocusNode,
           obscureText: _obscureCurrent,
           hasError: _hasCurrentError,
-          onToggleObscure: () => setState(() => _obscureCurrent = !_obscureCurrent),
+          onToggleObscure: () =>
+              setState(() => _obscureCurrent = !_obscureCurrent),
         ),
         const SizedBox(height: 13),
 
@@ -2033,7 +2001,8 @@ class _ChangePasswordModalState extends State<_ChangePasswordModal> {
           focusNode: _confirmFocusNode,
           obscureText: _obscureConfirm,
           hasError: _hasConfirmError,
-          onToggleObscure: () => setState(() => _obscureConfirm = !_obscureConfirm),
+          onToggleObscure: () =>
+              setState(() => _obscureConfirm = !_obscureConfirm),
         ),
         const SizedBox(height: 22),
 
@@ -2138,20 +2107,12 @@ class _ChangePasswordModalState extends State<_ChangePasswordModal> {
     if (isFocused) {
       borderColor = const Color(0xFF4F8CFF);
       shadows = const [
-        BoxShadow(
-          color: Colors.transparent,
-          blurRadius: 6,
-          spreadRadius: 0,
-        ),
+        BoxShadow(color: Colors.transparent, blurRadius: 6, spreadRadius: 0),
       ];
     } else if (hasError) {
       borderColor = _SettingsColors.destructive;
       shadows = const [
-        BoxShadow(
-          color: Colors.transparent,
-          blurRadius: 6,
-          spreadRadius: 0,
-        ),
+        BoxShadow(color: Colors.transparent, blurRadius: 6, spreadRadius: 0),
       ];
     } else {
       borderColor = _SettingsColors.border;
@@ -2177,7 +2138,10 @@ class _ChangePasswordModalState extends State<_ChangePasswordModal> {
           decoration: BoxDecoration(
             color: _SettingsColors.surface,
             borderRadius: BorderRadius.circular(14),
-            border: Border.all(color: borderColor, width: isFocused ? 1.2 : 1.0),
+            border: Border.all(
+              color: borderColor,
+              width: isFocused ? 1.2 : 1.0,
+            ),
             boxShadow: shadows,
           ),
           child: Row(
@@ -2195,8 +2159,10 @@ class _ChangePasswordModalState extends State<_ChangePasswordModal> {
                     fontWeight: FontWeight.w500,
                   ),
                   decoration: const InputDecoration(
-                    contentPadding:
-                        EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 13,
+                    ),
                     border: InputBorder.none,
                     focusedBorder: InputBorder.none,
                     enabledBorder: InputBorder.none,
@@ -2213,11 +2179,7 @@ class _ChangePasswordModalState extends State<_ChangePasswordModal> {
                 ),
               ),
               // Dedicated compact trailing area with subtle vertical divider
-              Container(
-                width: 1,
-                height: 20,
-                color: _SettingsColors.border,
-              ),
+              Container(width: 1, height: 20, color: _SettingsColors.border),
               PressableScale(
                 scaleFactor: 0.92,
                 duration: const Duration(milliseconds: 140),
@@ -2428,7 +2390,6 @@ class _DeleteAccountModalState extends State<_DeleteAccountModal> {
           context: context,
           message: 'Account deletion scheduled (15-day recovery window)',
           icon: LucideIcons.calendar,
-          iconColor: _SettingsColors.destructive,
         );
       }
     } catch (e) {
@@ -2510,15 +2471,18 @@ class _DeleteAccountModalState extends State<_DeleteAccountModal> {
         ),
         const SizedBox(height: 6),
         const _DataBullet(
-            text: 'Profile: Name, avatar, and personal preferences'),
+          text: 'Profile: Name, avatar, and personal preferences',
+        ),
         const _DataBullet(
-            text: 'Skills: All skills, topics, and progress stats'),
+          text: 'Skills: All skills, topics, and progress stats',
+        ),
+        const _DataBullet(text: 'Learning Sessions: Complete practice history'),
         const _DataBullet(
-            text: 'Learning Sessions: Complete practice history'),
+          text: 'Expenses & Budgets: Financial entries and categories',
+        ),
         const _DataBullet(
-            text: 'Expenses & Budgets: Financial entries and categories'),
-        const _DataBullet(
-            text: 'Notes & Goals: All written notes and task milestones'),
+          text: 'Notes & Goals: All written notes and task milestones',
+        ),
 
         const SizedBox(height: 16),
 
@@ -2608,7 +2572,9 @@ class _DeleteAccountModalState extends State<_DeleteAccountModal> {
                             strokeWidth: 2,
                             color: _isConfirmed
                                 ? Colors.white
-                                : _SettingsColors.destructive.withValues(alpha: 0.4),
+                                : _SettingsColors.destructive.withValues(
+                                    alpha: 0.4,
+                                  ),
                           ),
                         )
                       : Text(
@@ -2618,7 +2584,9 @@ class _DeleteAccountModalState extends State<_DeleteAccountModal> {
                             fontWeight: FontWeight.w700,
                             color: _isConfirmed
                                 ? Colors.white
-                                : _SettingsColors.destructive.withValues(alpha: 0.35),
+                                : _SettingsColors.destructive.withValues(
+                                    alpha: 0.35,
+                                  ),
                           ),
                         ),
                 ),
@@ -2675,10 +2643,7 @@ class _UnifiedTextField extends StatefulWidget {
   final TextEditingController controller;
   final String hintText;
 
-  const _UnifiedTextField({
-    required this.controller,
-    required this.hintText,
-  });
+  const _UnifiedTextField({required this.controller, required this.hintText});
 
   @override
   State<_UnifiedTextField> createState() => _UnifiedTextFieldState();
@@ -2739,8 +2704,10 @@ class _UnifiedTextFieldState extends State<_UnifiedTextField> {
             fontWeight: FontWeight.w500,
           ),
           decoration: InputDecoration(
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 13,
+            ),
             border: InputBorder.none,
             focusedBorder: InputBorder.none,
             enabledBorder: InputBorder.none,
@@ -2796,13 +2763,12 @@ class _UnifiedDeleteFieldState extends State<_UnifiedDeleteField> {
   Widget build(BuildContext context) {
     // Priority: focused = blue border, confirmed = red border, else default
     final borderColor = _isFocused
-      ? _SettingsColors.primaryBlue
-      : widget.isConfirmed
+        ? _SettingsColors.primaryBlue
+        : widget.isConfirmed
         ? _SettingsColors.destructive
         : _SettingsColors.border;
 
-    final borderWidth =
-        (widget.isConfirmed || _isFocused) ? 1.4 : 1.0;
+    final borderWidth = (widget.isConfirmed || _isFocused) ? 1.4 : 1.0;
 
     final shadows = widget.isConfirmed
         ? const [
@@ -2813,14 +2779,14 @@ class _UnifiedDeleteFieldState extends State<_UnifiedDeleteField> {
             ),
           ]
         : _isFocused
-            ? const [
-                BoxShadow(
-                  color: Colors.transparent,
-                  blurRadius: 6,
-                  spreadRadius: 0,
-                ),
-              ]
-            : null;
+        ? const [
+            BoxShadow(
+              color: Colors.transparent,
+              blurRadius: 6,
+              spreadRadius: 0,
+            ),
+          ]
+        : null;
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 150),
@@ -2836,11 +2802,11 @@ class _UnifiedDeleteFieldState extends State<_UnifiedDeleteField> {
         child: TextField(
           controller: widget.controller,
           focusNode: _focusNode,
-            cursorColor: _isFocused
+          cursorColor: _isFocused
               ? _SettingsColors.primaryBlue
               : widget.isConfirmed
-                ? _SettingsColors.destructive
-                : _SettingsColors.primaryBlue,
+              ? _SettingsColors.destructive
+              : _SettingsColors.primaryBlue,
           cursorWidth: 1.5,
           style: GoogleFonts.inter(
             fontSize: 14,
@@ -2849,8 +2815,10 @@ class _UnifiedDeleteFieldState extends State<_UnifiedDeleteField> {
             letterSpacing: 1.0,
           ),
           decoration: InputDecoration(
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+            contentPadding: const EdgeInsets.symmetric(
+              horizontal: 14,
+              vertical: 13,
+            ),
             border: InputBorder.none,
             focusedBorder: InputBorder.none,
             enabledBorder: InputBorder.none,
@@ -2871,8 +2839,6 @@ class _UnifiedDeleteFieldState extends State<_UnifiedDeleteField> {
   }
 }
 
-
-
 // ─── SMOOTH ANIMATED MODAL DIALOG ─────────────────────────────────────────────
 
 class _SmoothAnimatedDialog {
@@ -2883,92 +2849,38 @@ class _SmoothAnimatedDialog {
     return showGeneralDialog<T>(
       context: context,
       barrierDismissible: true,
-      barrierLabel: 'Dismiss',
-      barrierColor: Colors.black.withValues(alpha: 0.75),
-      // 290ms covers open at 280ms feel; close uses a tighter curve making
-      // it feel ~240ms without needing a separate AnimationController.
-      transitionDuration: const Duration(milliseconds: 290),
-      pageBuilder: (context, animation, secondaryAnimation) {
-        return const SizedBox.shrink();
-      },
-      transitionBuilder: (context, animation, secondaryAnimation, childWidget) {
-        final isClosing = animation.status == AnimationStatus.reverse ||
-            animation.status == AnimationStatus.dismissed;
-
-        final dialogContent = Dialog(
-          backgroundColor: Colors.transparent,
-          insetPadding:
-              const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+      barrierColor: const Color(0xB3000000),
+      transitionDuration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 240),
+      pageBuilder: (_, _, _) => KeyboardBackScope<T>(
+        child: Dialog(
+          backgroundColor: _SettingsColors.card,
           elevation: 0,
-          child: Container(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 18,
+            vertical: 24,
+          ),
+          child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 440),
-            decoration: BoxDecoration(
-              color: _SettingsColors.card,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: _SettingsColors.border, width: 1),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x70000000),
-                  blurRadius: 32,
-                  offset: Offset(0, 12),
-                ),
-                BoxShadow(
-                  color: Color(0x14000000),
-                  blurRadius: 8,
-                  offset: Offset(0, 2),
-                ),
-              ],
-            ),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(22),
-              child: SingleChildScrollView(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: child,
-                ),
-              ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(20),
+              child: child,
             ),
           ),
-        );
-
-        if (isClosing) {
-          // Close: faster easeInCubic — feels ~240ms even at 290ms total
-          final closeCurve = CurvedAnimation(
-            parent: animation,
-            curve: const Cubic(0.32, 0.0, 0.67, 0.0), // easeInCubic
-          );
-          return FadeTransition(
-            opacity: closeCurve,
-            child: ScaleTransition(
-              scale: Tween<double>(begin: 0.96, end: 1.0).animate(closeCurve),
-              child: SlideTransition(
-                position: Tween<Offset>(
-                  begin: const Offset(0, 0.025),
-                  end: Offset.zero,
-                ).animate(closeCurve),
-                child: dialogContent,
-              ),
-            ),
-          );
-        }
-
-        // Open: smooth easeOutCubic — 280ms feel
-        final openCurve = CurvedAnimation(
-          parent: animation,
-          curve: const Cubic(0.33, 1.0, 0.68, 1.0), // easeOutCubic
-        );
-
+        ),
+      ),
+      transitionBuilder: (_, animation, _, content) {
+        final eased = animation.drive(CurveTween(curve: Curves.easeOutCubic));
         return FadeTransition(
-          opacity: openCurve,
+          opacity: eased,
           child: ScaleTransition(
-            scale: Tween<double>(begin: 0.96, end: 1.0).animate(openCurve),
-            child: SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 0.032),
-                end: Offset.zero,
-              ).animate(openCurve),
-              child: dialogContent,
-            ),
+            scale: Tween<double>(begin: 0.97, end: 1).animate(eased),
+            child: content,
           ),
         );
       },
