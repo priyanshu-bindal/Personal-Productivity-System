@@ -129,7 +129,7 @@ export async function loadQuickAddContext(db: Database, userId: string) {
     const { key } = classify(row.description, memories.rows, row)
     if (!hints.has(key)) hints.set(key, { key, category })
   }
-  return { date: indiaDateKey(new Date()), hints: [...hints.values()] }
+  return { date: indiaDateKey(new Date()), hints: [...hints.values()], complete: !recent.error && memories.complete }
 }
 
 export function loadChatExpenses(db: Database, userId: string, from: string, to: string, category?: ExpenseCategory) {

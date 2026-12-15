@@ -48,6 +48,7 @@ function SidebarLink({ name, href, icon: Icon, collapsed }: {
   collapsed: boolean
 }) {
   const pathname = usePathname()
+  const [preload, setPreload] = useState(false)
   const active = pathname === href || (href !== '/' && pathname.startsWith(href + '/'))
   const reduced = useReducedMotion()
   return (
@@ -56,6 +57,11 @@ function SidebarLink({ name, href, icon: Icon, collapsed }: {
         render={
           <Link
             href={href}
+            prefetch={preload && !active ? true : null}
+            onMouseEnter={() => setPreload(true)}
+            onMouseLeave={() => setPreload(false)}
+            onFocus={() => setPreload(true)}
+            onBlur={() => setPreload(false)}
             aria-label={name}
             aria-current={active ? 'page' : undefined}
             className={cn(row, active

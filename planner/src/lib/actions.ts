@@ -1,5 +1,8 @@
 'use server'
 
+import { cache } from 'react'
+import { after } from 'next/server'
+import { invalidateWorkspace, workspaceList } from '@/lib/workspace-cache'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 
@@ -7,7 +10,7 @@ import { getCurrentUser } from '@/lib/auth'
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
-export async function autoGenerateSessions(supabase: any, userId: string) {
+async function autoGenerateSessions(supabase: Awaited<ReturnType<typeof createClient>>, userId: string) {
   try {
     const { data: skills, error } = await supabase
       .from('skills')
@@ -17,7 +20,7 @@ export async function autoGenerateSessions(supabase: any, userId: string) {
     if (error || !skills || skills.length === 0) return
 
     const today = new Date()
-    const sessionsToInsert: any[] = []
+    const sessionsToInsert: Record<string, string | number>[] = []
 
     // Generate sessions for past 7 days up to next 14 days
     for (let i = -7; i <= 14; i++) {
@@ -45,14 +48,22 @@ export async function autoGenerateSessions(supabase: any, userId: string) {
     }
 
     if (sessionsToInsert.length > 0) {
-      await supabase
+      const { data: inserted } = await supabase
         .from('learning_sessions')
         .upsert(sessionsToInsert, { onConflict: 'user_id,skill_id,scheduled_date', ignoreDuplicates: true })
+        .select('id')
+      if (inserted?.length) await invalidateWorkspace(userId)
     }
   } catch (err) {
     console.warn('autoGenerateSessions catch:', err)
   }
 }
+
+// Today loads both sessions and skills. Generate just once per render on a miss.
+const scheduleSessions = cache((userId: string) => {
+  const db = createClient()
+  after(async () => autoGenerateSessions(await db, userId))
+})
 
 // --- SKILLS ---
 export async function getSimpleSkills() {
@@ -60,11 +71,13 @@ export async function getSimpleSkills() {
   if (!user) return []
   const supabase = await createClient()
 
-  const { data, error } = await supabase
-    .from('skills')
-    .select('id, name')
-    .eq('user_id', user.id)
-    .order('name', { ascending: true })
+  const { data, error } = await workspaceList(user.id, 'skill-names', () => {
+    return supabase
+      .from('skills')
+      .select('id, name')
+      .eq('user_id', user.id)
+      .order('name', { ascending: true })
+  })
 
   if (error) {
     console.error('getSimpleSkills error:', error)
@@ -79,13 +92,14 @@ export async function getSkills() {
   if (!user) return []
   const supabase = await createClient()
 
-  // Run in background so it doesn't block page navigation
-  autoGenerateSessions(supabase, user.id).catch(e => console.warn('autoGen bg error:', e))
-
-  const { data: skills, error } = await supabase
-    .from('skills')
-    .select('*, topics:skill_topics(*), learningSessions:learning_sessions(*)')
-    .order('created_at', { ascending: false })
+  const { data: skills, error } = await workspaceList(user.id, 'skills', () => {
+    scheduleSessions(user.id)
+    return supabase
+      .from('skills')
+      .select('*, topics:skill_topics(*), learningSessions:learning_sessions(*)')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+  })
 
   if (error) {
     console.error('getSkills error:', error)
@@ -194,6 +208,7 @@ export async function updateSkillProgress(id: string, progress: number) {
 
   if (error) throw new Error(error.message)
 
+  await invalidateWorkspace(user.id)
   revalidatePath('/skills')
   revalidatePath('/')
   revalidatePath('/progress')
@@ -262,8 +277,9 @@ export async function createSkill(data: any) {
   }
   
   // Fire-and-forget session generation — don't block the response
-  autoGenerateSessions(supabase, user.id).catch(() => {})
+  after(() => autoGenerateSessions(supabase, user.id))
 
+  await invalidateWorkspace(user.id)
   revalidatePath('/skills')
   revalidatePath('/')
 
@@ -309,6 +325,7 @@ export async function updateSkill(id: string, data: any) {
     console.warn('autoGenerateSessions warning:', e)
   }
   
+  await invalidateWorkspace(user.id)
   revalidatePath('/skills')
   revalidatePath(`/skills/${id}`)
   revalidatePath('/')
@@ -322,6 +339,7 @@ export async function deleteSkill(id: string) {
   const { error } = await supabase.from('skills').delete().eq('id', id)
   if (error) throw new Error(error.message)
   
+  await invalidateWorkspace(user.id)
   revalidatePath('/skills')
   revalidatePath('/')
 }
@@ -332,16 +350,16 @@ export async function getTodaySessions() {
   if (!user) return []
   const supabase = await createClient()
 
-  // Run in background so it doesn't block page navigation
-  autoGenerateSessions(supabase, user.id).catch(e => console.warn('autoGen bg error:', e))
-
   const todayStr = new Date().toISOString().split('T')[0]
 
-  const { data } = await supabase
-    .from('learning_sessions')
-    .select('*, skill:skills(*)')
-    .eq('user_id', user.id)
-    .eq('scheduled_date', todayStr)
+  const { data } = await workspaceList(user.id, 'today:' + todayStr, () => {
+    scheduleSessions(user.id)
+    return supabase
+      .from('learning_sessions')
+      .select('*, skill:skills(*)')
+      .eq('user_id', user.id)
+      .eq('scheduled_date', todayStr)
+  })
 
   return (data || []).map(s => ({
     ...s,
@@ -372,6 +390,7 @@ export async function completeLearningSession(sessionId: string, actualDuration?
 
   if (error) throw new Error(error.message)
 
+  await invalidateWorkspace(user.id)
   revalidatePath('/')
   revalidatePath('/skills')
 
@@ -392,6 +411,7 @@ export async function skipLearningSession(sessionId: string) {
 
   if (error) throw new Error(error.message)
 
+  await invalidateWorkspace(user.id)
   revalidatePath('/')
   revalidatePath('/skills')
 
@@ -403,16 +423,16 @@ export async function getCalendarSessions(startDateStr: string, endDateStr: stri
   if (!user) return []
   const supabase = await createClient()
 
-  // Run in background so it doesn't block page navigation
-  autoGenerateSessions(supabase, user.id).catch(e => console.warn('autoGen bg error:', e))
-
-  const { data, error } = await supabase
-    .from('learning_sessions')
-    .select('*, skill:skills(id, name, category, level, session_duration)')
-    .eq('user_id', user.id)
-    .gte('scheduled_date', startDateStr)
-    .lte('scheduled_date', endDateStr)
-    .order('scheduled_date', { ascending: true })
+  const { data, error } = await workspaceList(user.id, 'calendar:' + startDateStr + ':' + endDateStr, () => {
+    scheduleSessions(user.id)
+    return supabase
+      .from('learning_sessions')
+      .select('*, skill:skills(id, name, category, level, session_duration)')
+      .eq('user_id', user.id)
+      .gte('scheduled_date', startDateStr)
+      .lte('scheduled_date', endDateStr)
+      .order('scheduled_date', { ascending: true })
+  })
 
   if (error) {
     console.error('getCalendarSessions error:', error)
@@ -446,6 +466,7 @@ export async function rescheduleLearningSession(sessionId: string, newDateStr: s
 
   if (error) throw new Error(error.message)
 
+  await invalidateWorkspace(user.id)
   revalidatePath('/calendar')
   revalidatePath('/')
   revalidatePath('/skills')
@@ -481,6 +502,7 @@ export async function createSkillTopic(skillId: string, name: string) {
   })
   
   if (error) throw new Error(error.message)
+  await invalidateWorkspace(user.id)
   revalidatePath(`/skills/${skillId}`)
 }
 
@@ -497,6 +519,7 @@ export async function updateTopicProgress(id: string, progress: number) {
     .single()
     
   if (error) throw new Error(error.message)
+  await invalidateWorkspace(user.id)
   revalidatePath('/skills')
   if (data) revalidatePath(`/skills/${data.skill_id}`)
 }
@@ -511,6 +534,7 @@ export async function deleteSkillTopic(id: string) {
   const { error } = await supabase.from('skill_topics').delete().eq('id', id)
   if (error) throw new Error(error.message)
   
+  await invalidateWorkspace(user.id)
   if (data) revalidatePath(`/skills/${data.skill_id}`)
 }
 
@@ -537,6 +561,7 @@ export async function addLearningSession(skillId: string, inputData: { duration:
   
   if (error) throw new Error(error.message)
   
+  await invalidateWorkspace(user.id)
   revalidatePath('/skills')
   revalidatePath(`/skills/${skillId}`)
   revalidatePath('/')
@@ -772,15 +797,17 @@ export async function getGoals() {
 }
 
 export async function getNotes() {
-  const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const user = await getCurrentUser()
   if (!user) return []
-  
-  const { data } = await supabase
-    .from('notes')
-    .select('*, skill:skills(*)')
-    .eq('user_id', user.id)
-    .order('created_at', { ascending: false })
+  const supabase = await createClient()
+
+  const { data } = await workspaceList(user.id, 'notes', () => {
+    return supabase
+      .from('notes')
+      .select('*, skill:skills(*)')
+      .eq('user_id', user.id)
+      .order('created_at', { ascending: false })
+  })
     
   return (data || []).map(n => ({
     ...n,
@@ -802,6 +829,7 @@ export async function createNote(inputData: any) {
   })
   
   if (error) throw new Error(error.message)
+  await invalidateWorkspace(user.id)
   revalidatePath('/notes')
 }
 
@@ -823,6 +851,7 @@ export async function updateNote(id: string, inputData: any) {
   
   const { error } = await supabase.from('notes').update(updatePayload).eq('id', id)
   if (error) throw new Error(error.message)
+  await invalidateWorkspace(user.id)
   revalidatePath('/notes')
 }
 
@@ -833,6 +862,7 @@ export async function deleteNote(id: string) {
   
   const { error } = await supabase.from('notes').delete().eq('id', id)
   if (error) throw new Error(error.message)
+  await invalidateWorkspace(user.id)
   revalidatePath('/notes')
 }
 

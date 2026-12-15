@@ -5,11 +5,9 @@ import { usePathname } from 'next/navigation'
 import { useState, useEffect } from 'react'
 import { 
   LayoutDashboard, 
-  CheckSquare, 
   Calendar, 
   Menu,
   IndianRupee,
-  Search,
   Megaphone
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -18,7 +16,7 @@ import {
   SheetContent,
   SheetTrigger,
 } from "@/components/ui/sheet"
-import { BookOpen, Settings, LogOut, Target, TrendingUp, StickyNote, MessageSquare } from 'lucide-react'
+import { BookOpen, Settings, LogOut, TrendingUp, StickyNote, MessageSquare } from 'lucide-react'
 import { signout } from '@/app/auth/actions'
 import { GlobalSearch } from '@/components/GlobalSearch'
 
@@ -40,7 +38,19 @@ const moreNavItems = [
 
 export function BottomNav() {
   const pathname = usePathname()
+  const [preload, setPreload] = useState<string | null>(null)
   const [isAdmin, setIsAdmin] = useState(false)
+
+  function prefetchProps(href: string, active: boolean) {
+    return {
+      prefetch: preload === href && !active ? true : null,
+      onTouchStart: () => setPreload(href),
+      onFocus: () => setPreload(href),
+      onBlur: () => setPreload(null),
+      onTouchCancel: () => setPreload(null),
+      onNavigate: () => setPreload(null),
+    }
+  }
 
   useEffect(() => {
     let isMounted = true
@@ -74,6 +84,7 @@ export function BottomNav() {
             <Link
               key={item.name}
               href={item.href}
+              {...prefetchProps(item.href, isActive)}
               className={cn(
                 "flex flex-col items-center justify-center w-full h-full space-y-1 text-xs font-medium transition-colors",
                 isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
@@ -97,6 +108,7 @@ export function BottomNav() {
             <Link
               key={item.name}
               href={item.href}
+              {...prefetchProps(item.href, isActive)}
               className={cn(
                 "flex flex-col items-center justify-center w-full h-full space-y-1 text-xs font-medium transition-colors",
                 isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
@@ -125,6 +137,7 @@ export function BottomNav() {
                     <Link
                       key={item.name}
                       href={item.href}
+                      {...prefetchProps(item.href, isActive)}
                       className={cn(
                         "flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-colors",
                         isActive 

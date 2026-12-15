@@ -1,7 +1,7 @@
 'use client'
 
 import Link from 'next/link'
-import { useOptimistic, useTransition } from 'react'
+import { useEffect, useOptimistic, useState, useTransition } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { cn } from '@/lib/utils'
 import { LayoutGrid, Receipt, PieChart, Wallet } from 'lucide-react'
@@ -21,6 +21,15 @@ export function MoneyNav() {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [selected, select] = useOptimistic(pathname)
+  const [showLoader, setShowLoader] = useState(false)
+  useEffect(() => {
+    if (!pending) return
+    const timer = setTimeout(() => setShowLoader(true), 150)
+    return () => {
+      clearTimeout(timer)
+      setShowLoader(false)
+    }
+  }, [pending])
   const reduceMotion = useReducedMotion()
 
   const navigation = (
@@ -38,6 +47,7 @@ export function MoneyNav() {
             <Link
               key={tab.name}
               href={tab.href}
+              prefetch={pathname !== tab.href}
               data-money-tab=""
               aria-current={pathname === tab.href ? 'page' : undefined}
               onNavigate={(event) => {
@@ -80,7 +90,7 @@ export function MoneyNav() {
   return (
     <>
       {navigation}
-      {pending && <MoneyTabSkeleton path={selected} />}
+      {pending && showLoader && <MoneyTabSkeleton path={selected} />}
     </>
   )
 }

@@ -2,6 +2,33 @@ This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-
 
 ## Getting Started
 
+### Optional Redis cache for navbar routes
+
+Use an Upstash Redis database near the Next.js server. Today, My Skills and Progress share skill data. Calendar uses separate date ranges. Notes caches the note list and skill names. Messages stays on Firebase. Money uses a separate cache so workspace edits leave Money entries intact. The cache holds private notes, skills, learning sessions, expense rows, budgets, goals and classification data for up to 45 seconds. Use a trusted, access-controlled database and separate production credentials from development. Supabase still authenticates each request.
+
+Set both server variables in Vercel and redeploy. For local development, put them in `planner/.env.local` and restart Next.js.
+
+```dotenv
+UPSTASH_REDIS_REST_URL=https://your-database.upstash.io
+UPSTASH_REDIS_REST_TOKEN=your-write-capable-token
+```
+
+The Vercel pair `KV_REST_API_URL` and `KV_REST_API_TOKEN` also works. Keep tokens out of source control and never prefix them with `NEXT_PUBLIC_`. The REST endpoint must allow EVAL and DEL.
+
+Run the live check from `planner` with Node 24 in PowerShell. It uses a random test account key and synthetic data.
+
+```powershell
+$env:TEST_MONEY_REDIS = '1'
+node --env-file=.env.local --test src/lib/money-redis.test.mts
+Remove-Item Env:TEST_MONEY_REDIS
+```
+
+Without credentials, each Node process reuses up to 32 navigation entries for 30 seconds and shares concurrent reads. If configured Redis fails, requests fall back to Supabase after a 300 ms timeout. Successful web edits invalidate the account cache. External writes and failed invalidations can leave cached data stale until expiry. Incomplete queries and entries over 512,000 bytes bypass storage.
+
+Next.js can reuse recently visited pages across the site for 30 seconds. Money links also prefetch inactive tabs in production. Browser reuse can extend the time before changes made on another device become visible. Restart the development server after changing Next.js configuration and reload the browser. Switch from Overview to Categories and back. For Today, My Skills and Progress, look for `[navbar-cache] memory hit skills` or `[navbar-cache] redis hit skills` when a second route requests the same data. For Money, look for `[money-cache] memory hit summary` or `[money-cache] redis hit summary` on server reads. A browser cache hit skips the GET entirely. Hard reloads always reach the server.
+
+### Development server
+
 First, run the development server:
 
 ```bash

@@ -1,3 +1,4 @@
+import { invalidateMoney } from '@/lib/money-cache'
 import { endOfMonth, endOfWeek, format, startOfMonth, startOfWeek } from 'date-fns'
 import { z } from 'zod'
 import { getExpenseSession } from '@/lib/supabase/expense-session'
@@ -54,6 +55,7 @@ async function explainOrUpgrade(db: Database, userId: string, expense: StoredExp
       user_id: userId, normalized_description: classification.key, kind,
       source: feedback ? 'ai' : 'rule', confidence: feedback?.confidence ?? 0,
     }, { onConflict: 'user_id,normalized_description', ignoreDuplicates: true })
+    await invalidateMoney(userId)
   }
 
   // Refresh both the user preference and expense before publishing any provider result.
@@ -83,6 +85,7 @@ async function explainOrUpgrade(db: Database, userId: string, expense: StoredExp
     feedback_mode: mode, feedback_message: encodeFeedback(upgraded), resolved_kind: resolved,
     resolved_source: latest.source,
   })
+  if (saved) await invalidateMoney(userId)
   return saved ? upgraded : { ...result, kind: resolved, headline: '', body: '', message: '' }
 }
 

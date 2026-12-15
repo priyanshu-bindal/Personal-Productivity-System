@@ -1,5 +1,6 @@
 'use server'
 
+import { cachedMoney, invalidateMoney } from '@/lib/money-cache'
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
 import { startOfMonth, endOfMonth, format, subMonths } from 'date-fns'
@@ -75,10 +76,8 @@ export async function addExpense(data: ExpenseData) {
     })
   }
 
-  revalidatePath('/money')
-  revalidatePath('/money/expenses')
-  revalidatePath('/money/categories')
-  revalidatePath('/money/budgets')
+  await invalidateMoney(user.id)
+  revalidatePath('/money', 'layout')
   let goalNote = ''
   if (!classification.muted && classification.source !== 'user' && insight.kind === 'want' && insight.stats && insight.stats.count >= 2) {
     const goals = await loadSavingsGoals(supabase, user.id).catch(() => null)
@@ -113,10 +112,8 @@ export async function updateExpense(id: string, data: Partial<ExpenseData>) {
     throw new Error(error.message)
   }
   
-  revalidatePath('/money')
-  revalidatePath('/money/expenses')
-  revalidatePath('/money/categories')
-  revalidatePath('/money/budgets')
+  await invalidateMoney(user.id)
+  revalidatePath('/money', 'layout')
 }
 
 export async function deleteExpense(id: string) {
@@ -130,10 +127,8 @@ export async function deleteExpense(id: string) {
     throw new Error(error.message)
   }
   
-  revalidatePath('/money')
-  revalidatePath('/money/expenses')
-  revalidatePath('/money/categories')
-  revalidatePath('/money/budgets')
+  await invalidateMoney(user.id)
+  revalidatePath('/money', 'layout')
 }
 
 export async function getExpenses(filter?: {
@@ -161,7 +156,10 @@ export async function getExpenses(filter?: {
     query = query.or(`description.ilike.%${filter.search}%,category.ilike.%${filter.search}%,note.ilike.%${filter.search}%`)
   }
 
-  const [{ data, error }, memory] = await Promise.all([query, loadMemory(supabase, user.id)])
+  const load = () => Promise.all([query, loadMemory(supabase, user.id)])
+  const [{ data, error }, memory] = filter ? await load() : await cachedMoney(
+    user.id, 'expenses', load, ([result, items]) => !result.error && Array.isArray(result.data) && items.complete,
+  )
   if (error) {
     console.error('getExpenses error:', error)
     return []
@@ -216,14 +214,19 @@ export async function getMoneySummary(monthKey?: string) {
     memory,
     budgets,
     historyRes,
-  ] = await Promise.all([
-    supabase.from('expenses').select('*').eq('user_id', user.id).is('deleted_at', null).eq('expense_date', todayStr),
-    loadPeriod(supabase, user.id, monthStart, monthEnd),
-    supabase.from('expenses').select('*').eq('user_id', user.id).is('deleted_at', null).gte('expense_date', prevMonthStartStr).lte('expense_date', prevMonthEndStr),
-    loadMemory(supabase, user.id),
-    supabase.from('budgets').select('category,monthly_limit').eq('user_id', user.id).eq('month', format(monthStart, 'yyyy-MM-dd')),
-    supabase.from('expenses').select('amount,expense_date').eq('user_id', user.id).is('deleted_at', null).gte('expense_date', format(historyStart, 'yyyy-MM-dd')).lte('expense_date', format(monthEnd, 'yyyy-MM-dd')).range(0, 4999),
-  ])
+  ] = await cachedMoney(
+    user.id, `summary:${todayStr}:${selectedMonth}`,
+    () => Promise.all([
+      supabase.from('expenses').select('*').eq('user_id', user.id).is('deleted_at', null).eq('expense_date', todayStr),
+      loadPeriod(supabase, user.id, monthStart, monthEnd),
+      supabase.from('expenses').select('*').eq('user_id', user.id).is('deleted_at', null).gte('expense_date', prevMonthStartStr).lte('expense_date', prevMonthEndStr),
+      loadMemory(supabase, user.id),
+      supabase.from('budgets').select('category,monthly_limit').eq('user_id', user.id).eq('month', format(monthStart, 'yyyy-MM-dd')),
+      supabase.from('expenses').select('amount,expense_date').eq('user_id', user.id).is('deleted_at', null).gte('expense_date', format(historyStart, 'yyyy-MM-dd')).lte('expense_date', format(monthEnd, 'yyyy-MM-dd')).range(0, 4999),
+    ]),
+    ([day, period, previous, items, limits, history]) =>
+      !day.error && period.complete && !previous.error && items.complete && !limits.error && !history.error,
+  )
   const monthExpensesAsc = monthly.rows.slice().reverse()
 
   if (e1 || !monthly.complete || e3 || historyRes.error) {
@@ -247,7 +250,6 @@ export async function getMoneySummary(monthKey?: string) {
   const todayRows = mapToCamel(todayExpenses || [])
   const month = mapToCamel(monthExpensesAsc || [])
   const prevMonth = mapToCamel(prevMonthExpenses || [])
-  const monthAsc = mapToCamel(monthExpensesAsc || [])
 
   const todayTotal = todayRows.reduce((s, e) => s + Number(e.amount), 0)
   const monthTotal = month.reduce((s, e) => s + Number(e.amount), 0)
@@ -270,7 +272,7 @@ export async function getMoneySummary(monthKey?: string) {
 
   // Daily chart data for selected month
   const dailyMap: Record<string, { amount: number; count: number }> = {}
-  for (const e of monthAsc) {
+  for (const e of month) {
     const day = e.expense_date || format(new Date(e.date), 'yyyy-MM-dd')
     const prev = dailyMap[day] ?? { amount: 0, count: 0 }
     dailyMap[day] = { amount: prev.amount + Number(e.amount), count: prev.count + 1 }
@@ -337,10 +339,14 @@ export async function getBudgets(month?: string) {
   if (!user) return []
   const supabase = await createClient()
 
-  const monthKey = month || format(new Date(), 'yyyy-MM')
+  const monthKey = month || format(today(), 'yyyy-MM')
   const dateKey = `${monthKey}-01`
 
-  const { data } = await supabase.from('budgets').select('*').eq('user_id', user.id).eq('month', dateKey)
+  const { data } = await cachedMoney(
+    user.id, 'budgets:' + dateKey,
+    async () => supabase.from('budgets').select('*').eq('user_id', user.id).eq('month', dateKey),
+    result => !result.error && Array.isArray(result.data),
+  )
   
   return (data || []).map(b => ({
     ...b,
@@ -354,7 +360,7 @@ export async function setBudget(category: string, monthlyLimit: number, month?: 
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error('Unauthorized')
 
-  const monthKey = month || format(new Date(), 'yyyy-MM')
+  const monthKey = month || format(today(), 'yyyy-MM')
   const dateKey = `${monthKey}-01`
   
   // Upsert is supported in Supabase using the ON CONFLICT clause but simplified with supabase-js:
@@ -385,7 +391,8 @@ export async function setBudget(category: string, monthlyLimit: number, month?: 
     if (error) throw new Error(error.message)
   }
   
-  revalidatePath('/money')
+  await invalidateMoney(user.id)
+  revalidatePath('/money', 'layout')
 }
 
 export async function deleteBudget(id: string) {
@@ -396,7 +403,8 @@ export async function deleteBudget(id: string) {
   const { error } = await supabase.from('budgets').delete().eq('id', id)
   if (error) throw new Error(error.message)
   
-  revalidatePath('/money')
+  await invalidateMoney(user.id)
+  revalidatePath('/money', 'layout')
 }
 
 export async function rememberExpenseItem(expenseId: string, preference: Kind | 'mute' | 'resume') {
@@ -427,6 +435,6 @@ export async function rememberExpenseItem(expenseId: string, preference: Kind | 
     })
     if (error || !saved) throw new Error('Could not remember preference')
   }
-  revalidatePath('/money')
-  revalidatePath('/money/expenses')
+  await invalidateMoney(user.id)
+  revalidatePath('/money', 'layout')
 }

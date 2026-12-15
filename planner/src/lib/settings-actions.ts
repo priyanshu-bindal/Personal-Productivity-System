@@ -1,8 +1,9 @@
 'use server'
 
+import { invalidateWorkspace } from '@/lib/workspace-cache'
+import { invalidateMoney } from '@/lib/money-cache'
 import { createClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
-import { redirect } from 'next/navigation'
 
 import { getCurrentUser } from '@/lib/auth'
 
@@ -11,12 +12,13 @@ export async function getUserProfile() {
   if (!user) return null
   const supabase = await createClient()
 
-  let { data: profile, error } = await supabase
+  const { data, error } = await supabase
     .from('profiles')
     .select('*')
     .eq('id', user.id)
     .single()
 
+  let profile = data
   if (error || !profile) {
     // Upsert fallback profile if not created during signup
     const { data: newProfile } = await supabase
@@ -48,7 +50,7 @@ export async function updateProfile(data: { fullName?: string; avatarUrl?: strin
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error("Unauthorized")
 
-  const updateData: any = {}
+  const updateData: Record<string, string | boolean | number> = {}
   if (data.fullName !== undefined) updateData.full_name = data.fullName
   if (data.avatarUrl !== undefined) updateData.avatar_url = data.avatarUrl
 
@@ -72,12 +74,12 @@ export async function updatePreferences(data: {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error("Unauthorized")
 
-  const updateData: any = {}
+  const updateData: Record<string, string | boolean | number> = {}
   if (data.defaultSessionDuration !== undefined) updateData.default_session_duration = data.defaultSessionDuration
   if (data.practiceReminders !== undefined) updateData.practice_reminders = data.practiceReminders
   if (data.dailyReminderTime !== undefined) updateData.daily_reminder_time = data.dailyReminderTime
 
-  let { error } = await supabase.from('profiles').update(updateData).eq('id', user.id)
+  const { error } = await supabase.from('profiles').update(updateData).eq('id', user.id)
 
   // Fallback if migration 003 columns aren't ready
   if (error && error.code === 'PGRST204') {
@@ -155,5 +157,7 @@ export async function deleteAccountData() {
     supabase.from('profiles').delete().eq('id', user.id)
   ])
 
+  await Promise.all([invalidateMoney(user.id), invalidateWorkspace(user.id)])
+  revalidatePath('/money', 'layout')
   await supabase.auth.signOut()
 }
