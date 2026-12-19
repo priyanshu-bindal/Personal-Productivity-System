@@ -78,7 +78,7 @@ export function NoteList({ notes, skills }: { notes: any[], skills: any[] }) {
                           </span>
                         )}
                       </div>
-                      <CardTitle className="text-base sm:text-lg line-clamp-1 truncate">{note.title}</CardTitle>
+                      <CardTitle className="text-base sm:text-lg line-clamp-1 truncate min-w-0">{note.title}</CardTitle>
                     </div>
                     <DropdownMenu>
                       <DropdownMenuTrigger className="inline-flex items-center justify-center whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring hover:bg-accent hover:text-accent-foreground absolute top-3 right-3 h-8 w-8 opacity-100 md:opacity-0 md:group-hover:opacity-100">
@@ -96,7 +96,7 @@ export function NoteList({ notes, skills }: { notes: any[], skills: any[] }) {
                   </div>
                 </CardHeader>
                 <CardContent className="p-4 pt-0 flex-1 flex flex-col min-w-0">
-                  <p className="text-muted-foreground text-xs sm:text-sm line-clamp-4 flex-1 whitespace-pre-wrap break-words">
+                  <p className="text-muted-foreground text-xs sm:text-sm line-clamp-4 flex-1 min-w-0 w-full whitespace-pre-wrap break-words [overflow-wrap:anywhere]">
                     {note.content}
                   </p>
                   
@@ -105,7 +105,7 @@ export function NoteList({ notes, skills }: { notes: any[], skills: any[] }) {
                       <Tag className="h-3 w-3 text-muted-foreground shrink-0" />
                       <div className="flex flex-wrap gap-1 min-w-0">
                         {tagsList.map((tag, i) => (
-                          <Badge key={i} variant="secondary" className="text-[10px] px-1.5 py-0">
+                          <Badge key={i} variant="secondary" className="text-[10px] px-1.5 py-0 max-w-full truncate">
                             {tag}
                           </Badge>
                         ))}

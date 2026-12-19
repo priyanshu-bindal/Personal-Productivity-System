@@ -5,8 +5,9 @@ import { after } from 'next/server'
 import { invalidateWorkspace, workspaceList } from '@/lib/workspace-cache'
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
-
+import { z } from 'zod'
 import { getCurrentUser } from '@/lib/auth'
+import { normalizeTags, type NoteRecord } from '@/lib/notes-types'
 
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -796,7 +797,51 @@ export async function getGoals() {
   })
 }
 
-export async function getNotes() {
+const noteIdSchema = z.string().uuid()
+
+const noteInputSchema = z.object({
+  title: z.string().max(300).optional(),
+  content: z.string().max(100_000).optional(),
+  tags: z.union([z.string(), z.array(z.string())]).optional(),
+  skillId: z.string().nullable().optional(),
+  isPinned: z.boolean().optional(),
+  isFavorite: z.boolean().optional(),
+  folder: z.string().max(60).nullable().optional(),
+  sortOrder: z.number().int().min(0).max(1_000_000).nullable().optional(),
+})
+
+function isMissingNoteColumnError(err: { code?: string; message?: string } | null | undefined): boolean {
+  if (!err) return false
+  const msg = (err.message || '').toLowerCase()
+  return err.code === '42703' || err.code === 'PGRST204' || msg.includes('column') || msg.includes('schema cache')
+}
+
+function mapNoteRow(row: Record<string, unknown>, fallback?: Partial<NoteRecord>): NoteRecord {
+  const skillRaw = row.skill && typeof row.skill === 'object' ? (row.skill as Record<string, unknown>) : null
+  return {
+    id: String(row.id),
+    user_id: row.user_id ? String(row.user_id) : undefined,
+    title: String(row.title ?? 'Untitled Note'),
+    content: String(row.content ?? ''),
+    tags: normalizeTags(row.tags),
+    skillId: row.skill_id ? String(row.skill_id) : null,
+    skill: skillRaw
+      ? {
+          id: String(skillRaw.id),
+          name: String(skillRaw.name ?? ''),
+          category: typeof skillRaw.category === 'string' ? skillRaw.category : null,
+        }
+      : null,
+    isPinned: typeof row.is_pinned === 'boolean' ? row.is_pinned : Boolean(fallback?.isPinned ?? false),
+    isFavorite: typeof row.is_favorite === 'boolean' ? row.is_favorite : Boolean(fallback?.isFavorite ?? false),
+    folder: row.folder !== undefined ? (row.folder ? String(row.folder) : null) : (fallback?.folder ?? null),
+    sortOrder: typeof row.sort_order === 'number' ? row.sort_order : (fallback?.sortOrder ?? null),
+    created_at: String(row.created_at ?? new Date().toISOString()),
+    updated_at: String(row.updated_at ?? row.created_at ?? new Date().toISOString()),
+  }
+}
+
+export async function getNotes(): Promise<NoteRecord[]> {
   const user = await getCurrentUser()
   if (!user) return []
   const supabase = await createClient()
@@ -804,66 +849,237 @@ export async function getNotes() {
   const { data } = await workspaceList(user.id, 'notes', () => {
     return supabase
       .from('notes')
-      .select('*, skill:skills(*)')
+      .select('*, skill:skills(id, name, category)')
       .eq('user_id', user.id)
-      .order('created_at', { ascending: false })
+      .order('updated_at', { ascending: false })
   })
-    
-  return (data || []).map(n => ({
-    ...n,
-    skillId: n.skill_id
-  }))
+
+  return (data || []).map((n: Record<string, unknown>) => mapNoteRow(n))
 }
 
-export async function createNote(inputData: any) {
+export async function createNote(inputData: z.input<typeof noteInputSchema>): Promise<NoteRecord> {
+  const parsed = noteInputSchema.parse(inputData)
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error("Unauthorized")
-    
-  const { error } = await supabase.from('notes').insert({
-    title: inputData.title,
-    content: inputData.content,
-    tags: inputData.tags ? inputData.tags.split(',').map((t: string) => t.trim()) : [],
-    skill_id: inputData.skillId && inputData.skillId !== 'none' ? inputData.skillId : null,
-    user_id: user.id
-  })
-  
-  if (error) throw new Error(error.message)
+
+  const rawTitle = (parsed.title ?? '').trim()
+  const rawContent = parsed.content ?? ''
+  if (!rawTitle && !rawContent.trim()) {
+    throw new Error("Note cannot be empty")
+  }
+
+  const title = rawTitle || 'Untitled Note'
+  const tags = parsed.tags !== undefined ? normalizeTags(parsed.tags) : []
+  const skillId = parsed.skillId && parsed.skillId !== 'none'
+    ? noteIdSchema.parse(parsed.skillId)
+    : null
+  const folder = parsed.folder ? parsed.folder.trim() || null : null
+
+  const corePayload = {
+    title,
+    content: rawContent,
+    tags,
+    skill_id: skillId,
+    user_id: user.id,
+  }
+
+  const extendedPayload = {
+    ...corePayload,
+    is_pinned: parsed.isPinned ?? false,
+    is_favorite: parsed.isFavorite ?? false,
+    folder,
+    sort_order: parsed.sortOrder ?? null,
+  }
+
+  let { data, error } = await supabase
+    .from('notes')
+    .insert(extendedPayload)
+    .select('*, skill:skills(id, name, category)')
+    .single()
+
+  if (error && isMissingNoteColumnError(error)) {
+    const fallbackRes = await supabase
+      .from('notes')
+      .insert(corePayload)
+      .select('*, skill:skills(id, name, category)')
+      .single()
+    data = fallbackRes.data
+    error = fallbackRes.error
+  }
+
+  if (error || !data) throw new Error(error?.message || "Failed to create note")
   await invalidateWorkspace(user.id)
   revalidatePath('/notes')
+
+  return mapNoteRow(data, {
+    isPinned: parsed.isPinned ?? false,
+    isFavorite: parsed.isFavorite ?? false,
+    folder,
+    sortOrder: parsed.sortOrder ?? null,
+  })
 }
 
-export async function updateNote(id: string, inputData: any) {
+export async function updateNote(id: string, inputData: z.input<typeof noteInputSchema>): Promise<NoteRecord | null> {
+  const validId = noteIdSchema.parse(id)
+  const parsed = noteInputSchema.parse(inputData)
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error("Unauthorized")
-  
-  const updatePayload: any = {
-    title: inputData.title,
-    content: inputData.content,
+
+  const corePayload: Record<string, unknown> = {}
+  if (parsed.title !== undefined) {
+    corePayload.title = parsed.title.trim() || 'Untitled Note'
   }
-  if (inputData.tags !== undefined) {
-    updatePayload.tags = inputData.tags ? inputData.tags.split(',').map((t: string) => t.trim()) : []
+  if (parsed.content !== undefined) {
+    corePayload.content = parsed.content
   }
-  if (inputData.skillId !== undefined) {
-    updatePayload.skill_id = inputData.skillId && inputData.skillId !== 'none' ? inputData.skillId : null
+  if (parsed.tags !== undefined) {
+    corePayload.tags = normalizeTags(parsed.tags)
   }
-  
-  const { error } = await supabase.from('notes').update(updatePayload).eq('id', id)
+  if (parsed.skillId !== undefined) {
+    corePayload.skill_id = parsed.skillId && parsed.skillId !== 'none'
+      ? noteIdSchema.parse(parsed.skillId)
+      : null
+  }
+
+  const extendedPayload: Record<string, unknown> = { ...corePayload }
+  if (parsed.isPinned !== undefined) extendedPayload.is_pinned = parsed.isPinned
+  if (parsed.isFavorite !== undefined) extendedPayload.is_favorite = parsed.isFavorite
+  if (parsed.folder !== undefined) extendedPayload.folder = parsed.folder ? parsed.folder.trim() || null : null
+  if (parsed.sortOrder !== undefined) extendedPayload.sort_order = parsed.sortOrder
+
+  if (Object.keys(extendedPayload).length === 0) return null
+
+  let { data, error } = await supabase
+    .from('notes')
+    .update(extendedPayload)
+    .eq('id', validId)
+    .eq('user_id', user.id)
+    .select('*, skill:skills(id, name, category)')
+    .single()
+
+  if (error && isMissingNoteColumnError(error)) {
+    if (Object.keys(corePayload).length === 0) {
+      return null
+    }
+    const fallbackRes = await supabase
+      .from('notes')
+      .update(corePayload)
+      .eq('id', validId)
+      .eq('user_id', user.id)
+      .select('*, skill:skills(id, name, category)')
+      .single()
+    data = fallbackRes.data
+    error = fallbackRes.error
+  }
+
   if (error) throw new Error(error.message)
   await invalidateWorkspace(user.id)
   revalidatePath('/notes')
+
+  return data
+    ? mapNoteRow(data, {
+        isPinned: parsed.isPinned,
+        isFavorite: parsed.isFavorite,
+        folder: parsed.folder ?? undefined,
+        sortOrder: parsed.sortOrder ?? undefined,
+      })
+    : null
 }
 
 export async function deleteNote(id: string) {
+  const validId = noteIdSchema.parse(id)
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) throw new Error("Unauthorized")
-  
-  const { error } = await supabase.from('notes').delete().eq('id', id)
+
+  const { error } = await supabase
+    .from('notes')
+    .delete()
+    .eq('id', validId)
+    .eq('user_id', user.id)
   if (error) throw new Error(error.message)
   await invalidateWorkspace(user.id)
   revalidatePath('/notes')
+}
+
+export async function reorderNotes(orderedIds: string[]): Promise<{ persisted: boolean }> {
+  const validIds = z.array(noteIdSchema).max(500).parse(orderedIds)
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error("Unauthorized")
+
+  const results = await Promise.all(
+    validIds.map((noteId, index) =>
+      supabase
+        .from('notes')
+        .update({ sort_order: index })
+        .eq('id', noteId)
+        .eq('user_id', user.id)
+    )
+  )
+
+  const missingCol = results.some(r => isMissingNoteColumnError(r.error))
+  if (missingCol) {
+    return { persisted: false }
+  }
+  const firstErr = results.find(r => r.error)?.error
+  if (firstErr) throw new Error(firstErr.message)
+
+  await invalidateWorkspace(user.id)
+  revalidatePath('/notes')
+  return { persisted: true }
+}
+
+export async function duplicateNote(id: string): Promise<NoteRecord> {
+  const validId = noteIdSchema.parse(id)
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error("Unauthorized")
+
+  const { data: existing, error: fetchError } = await supabase
+    .from('notes')
+    .select('*')
+    .eq('id', validId)
+    .eq('user_id', user.id)
+    .single()
+
+  if (fetchError || !existing) throw new Error("Note not found")
+
+  return createNote({
+    title: `${existing.title} (Copy)`,
+    content: existing.content ?? '',
+    tags: normalizeTags(existing.tags),
+    skillId: existing.skill_id ?? null,
+    isPinned: false,
+    isFavorite: Boolean(existing.is_favorite),
+    folder: existing.folder ?? null,
+  })
+}
+
+export async function clearNotesFolder(folderName: string): Promise<{ persisted: boolean }> {
+  const cleanName = z.string().trim().min(1).max(60).parse(folderName)
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) throw new Error("Unauthorized")
+
+  const { error } = await supabase
+    .from('notes')
+    .update({ folder: null })
+    .eq('user_id', user.id)
+    .eq('folder', cleanName)
+
+  if (error) {
+    if (isMissingNoteColumnError(error)) {
+      return { persisted: false }
+    }
+    throw new Error(error.message)
+  }
+
+  await invalidateWorkspace(user.id)
+  revalidatePath('/notes')
+  return { persisted: true }
 }
 
 export async function createGoal(inputData: any) {
